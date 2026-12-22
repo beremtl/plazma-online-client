@@ -19,11 +19,19 @@ jobs:
     name: Typecheck, Unit & E2E Tests
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.ref || github.ref_name }}
-          fetch-depth: 1
+      - name: Checkout repository (SHA-256 compatible)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf ./* ./.[!.]* ./..?* 2>/dev/null || true
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git clone --depth=1 "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" .
+            git fetch --depth=1 origin "${{ github.ref }}"
+            git checkout --detach FETCH_HEAD
+          else
+            git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" .
+          fi
+          git remote set-url origin "https://github.com/${{ github.repository }}.git"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -54,11 +62,13 @@ jobs:
     needs: verify
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.ref || github.ref_name }}
-          fetch-depth: 1
+      - name: Checkout repository (SHA-256 compatible)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf ./* ./.[!.]* ./..?* 2>/dev/null || true
+          git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" .
+          git remote set-url origin "https://github.com/${{ github.repository }}.git"
 
       - name: Validate deployment secrets
         env:
