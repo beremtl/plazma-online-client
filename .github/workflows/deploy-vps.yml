@@ -126,7 +126,7 @@ jobs:
 
       - name: Smoke-check live HTTPS demo and PDF download
         env:
-          DOMAIN: ${{ vars.DOMAIN || '186.246.28.64.sslip.io' }}
+          DOMAIN: ${{ vars.DOMAIN || 'plazma.186.246.28.64.sslip.io' }}
         run: |
           if curl -fsS -I "https://$DOMAIN/" && curl -fsS -I "https://$DOMAIN/materials/invoice-demo.pdf"; then
             echo "HTTPS demo and PDF verified at https://$DOMAIN/"

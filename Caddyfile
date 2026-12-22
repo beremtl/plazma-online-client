@@ -3,7 +3,7 @@
 # Если существующий Caddy работает в Docker-сети, подключите контейнер
 # plazma-buyer-cabinet к его сети и укажите: reverse_proxy plazma-buyer-cabinet:80
 
-{$DOMAIN:186.246.28.64.sslip.io} {
+{$DOMAIN:plazma.186.246.28.64.sslip.io} {
 	encode zstd gzip
 
 	header {

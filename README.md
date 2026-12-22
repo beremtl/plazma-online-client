@@ -1,6 +1,6 @@
 # Кабинет покупателя — Заявка № 853933 (Плазма Онлайн)
 
-- **Публичное демо (HTTPS):** https://186.246.28.64.sslip.io/
+- **Публичное демо (HTTPS):** https://plazma.186.246.28.64.sslip.io/
 - **Репозиторий GitHub:** https://github.com/beremtl/plazma-online-client
 
 Адаптивный фронтенд-прототип страницы заявки покупателя для торговой компании. Клиент видит текущий этап обработки заявки, сопоставление своих позиций с предложениями поставщиков, предварительную сумму, независимый статус оплаты, сроки отгрузки и может скачать PDF-счёт.
@@ -123,7 +123,7 @@ docker run -d --name plazma-buyer-cabinet -p 4173:80 plazma-buyer-cabinet
 
 ## Воспроизводимые шаги публикации (VPS · Docker + общий Caddy HTTPS + GitHub Actions)
 
-Приложение разворачивается на VPS (`186.246.28.64`, домен `186.246.28.64.sslip.io`) в Docker-контейнере `plazma-buyer-cabinet` (Nginx `1.31.11-alpine-slim`) на `127.0.0.1:4173` за общим reverse proxy **Caddy** на сервере, который терминирует HTTPS (Let's Encrypt) и проксирует трафик в контейнер.
+Приложение разворачивается на VPS (`186.246.28.64`, поддомен `plazma.186.246.28.64.sslip.io`) в Docker-контейнере `plazma-buyer-cabinet` (Nginx `1.31.11-alpine-slim`) на `127.0.0.1:4173` за общим reverse proxy **Caddy** на сервере, который терминирует HTTPS (Let's Encrypt) и проксирует трафик в контейнер.
 
 ### Вариант 1. Автоматический деплой через GitHub Actions (`.github/workflows/deploy-vps.yml`)
 
@@ -132,12 +132,12 @@ docker run -d --name plazma-buyer-cabinet -p 4173:80 plazma-buyer-cabinet
    - `VPS_USER` — пользователь SSH (с правом запуска `docker`);
    - `VPS_SSH_KEY` — приватный SSH-ключ для подключения к VPS;
    - *(опционально)* `VPS_PORT` (по умолчанию `22`), `VPS_DEPLOY_PATH` (по умолчанию `/opt/plazma-online-client`), переменные `APP_PORT` (`4173`) и `BIND_HOST` (`127.0.0.1`).
-2. Добавьте блок из файла `Caddyfile` в основной конфиг Caddy на сервере и перезагрузите Caddy (для выпуска TLS-сертификата на `186.246.28.64.sslip.io`).
+2. Добавьте блок из файла `Caddyfile` в основной конфиг Caddy на сервере и перезагрузите Caddy (для выпуска TLS-сертификата на `plazma.186.246.28.64.sslip.io`).
 3. При каждом `git push` в ветку `main` workflow автоматически:
    - прогоняет `typecheck`, `vitest`, сборку `dist/` и `playwright` E2E-тесты,
    - синхронизирует проект на VPS по SSH (`rsync`),
    - пересобирает и перезапускает `docker compose -f docker-compose.prod.yml up -d --remove-orphans`,
-   - проверяет локальный отклик `127.0.0.1:4173` и публичный HTTPS `https://186.246.28.64.sslip.io/` + `/materials/invoice-demo.pdf`.
+   - проверяет локальный отклик `127.0.0.1:4173` и публичный HTTPS `https://plazma.186.246.28.64.sslip.io/` + `/materials/invoice-demo.pdf`.
 
 ### Вариант 2. Ручной воспроизводимый запуск на VPS
 
@@ -150,9 +150,9 @@ docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml ps
 ```
 
-Затем добавьте в основной Caddy сервера блок из `Caddyfile` (`reverse_proxy 127.0.0.1:4173` для `186.246.28.64.sslip.io`) и выполните reload Caddy.
+Затем добавьте в основной Caddy сервера блок из `Caddyfile` (`reverse_proxy 127.0.0.1:4173` для `plazma.186.246.28.64.sslip.io`) и выполните reload Caddy.
 
-После настройки демо открывается без авторизации по прямой ссылке **https://186.246.28.64.sslip.io/**.
+После настройки демо открывается без авторизации по прямой ссылке **https://plazma.186.246.28.64.sslip.io/**.
 
 ---
 

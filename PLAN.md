@@ -46,4 +46,4 @@
 
 - [x] Актуализированный `README.md` (стек, статусы, команды запуска/тестов, Docker, деплой на VPS через GitHub Actions + Caddy HTTPS, архитектура бэкенда, ограничения и AI).
 - [x] Отправить код в `github.com/beremtl/plazma-online-client` (`main`).
-- [ ] Добавить GitHub Secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) и проверить живой HTTPS-адрес `https://186.246.28.64.sslip.io/` без авторизации.
+- [ ] Добавить блок маршрутизации в общий Caddy на VPS и проверить живой HTTPS-адрес `https://plazma.186.246.28.64.sslip.io/` без авторизации.
