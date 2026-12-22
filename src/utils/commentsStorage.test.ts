@@ -3,6 +3,7 @@ import type { HistoryEvent, ItemComment } from '../types/order';
 import { formatCommentTimestamp } from './format';
 import {
   COMMENTS_STORAGE_KEY,
+  isBrowserStorageAvailable,
   loadCommentsFromStorage,
   mergeChronologicalHistory,
   saveCommentsToStorage,
@@ -65,6 +66,7 @@ describe('commentsStorage and chronological history merging', () => {
 
     expect(() => loadCommentsFromStorage()).not.toThrow();
     expect(loadCommentsFromStorage()).toEqual({});
+    expect(isBrowserStorageAvailable()).toBe(false);
     expect(() =>
       saveCommentsToStorage({
         partial_unpaid: {
@@ -150,5 +152,46 @@ describe('commentsStorage and chronological history merging', () => {
     ]);
     expect(merged[1]?.timestamp).toBe('Сегодня, 12:00');
     expect(merged[3]?.timestamp).toBe('Сегодня, 12:05');
+  });
+
+  it('places previous-day comments before today system events in chronological history', () => {
+    const baseHistory: HistoryEvent[] = [
+      {
+        id: 'today-base',
+        timestamp: 'Сегодня, 09:15',
+        title: 'Заявка зарегистрирована',
+        detail: '10 позиций',
+        actor: 'Система',
+        tone: 'neutral',
+      },
+    ];
+
+    const now = new Date(2026, 11, 22, 14, 0, 0);
+    const yesterdayComment: ItemComment = {
+      id: 'c-yesterday',
+      itemId: 10,
+      text: 'Вчерашний вопрос',
+      createdAt: new Date(2026, 11, 21, 18, 30, 0).getTime(),
+    };
+    const todayComment: ItemComment = {
+      id: 'c-today',
+      itemId: 10,
+      text: 'Сегодняшний вопрос',
+      createdAt: new Date(2026, 11, 22, 11, 0, 0).getTime(),
+    };
+
+    const merged = mergeChronologicalHistory(
+      baseHistory,
+      { 10: [todayComment, yesterdayComment] },
+      null,
+      now,
+    );
+
+    expect(merged.map((e) => e.id)).toEqual([
+      'ev-c-yesterday',
+      'today-base',
+      'ev-c-today',
+    ]);
+    expect(merged[0]?.timestamp).toBe('Вчера, 18:30');
   });
 });

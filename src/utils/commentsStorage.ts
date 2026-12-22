@@ -37,6 +37,26 @@ function getSafeBrowserStorage(): Storage | null {
 }
 
 /**
+ * Проверяет, доступно ли хранилище браузера для чтения и записи.
+ */
+export function isBrowserStorageAvailable(
+  storage?: Pick<Storage, 'setItem' | 'removeItem'> | null,
+): boolean {
+  try {
+    const resolved = storage === undefined ? getSafeBrowserStorage() : storage;
+    if (!resolved) {
+      return false;
+    }
+    const probeKey = `${COMMENTS_STORAGE_KEY}__probe`;
+    resolved.setItem(probeKey, '1');
+    resolved.removeItem(probeKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Безопасно читает комментарии по сценариям из localStorage.
  */
 export function loadCommentsFromStorage(
@@ -126,12 +146,19 @@ export function mergeChronologicalHistory(
   decisionEvent: TimedHistoryEvent | null,
   now: Date = new Date(),
 ): HistoryEvent[] {
-  const dynamicEvents: TimedHistoryEvent[] = [];
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+
+  const priorDayEvents: TimedHistoryEvent[] = [];
+  const todayOrLaterEvents: TimedHistoryEvent[] = [];
 
   if (scenarioComments) {
     for (const commentList of Object.values(scenarioComments)) {
       for (const comment of commentList) {
-        dynamicEvents.push({
+        const entry: TimedHistoryEvent = {
           createdAt: comment.createdAt,
           event: {
             id: `ev-${comment.id}`,
@@ -141,20 +168,31 @@ export function mergeChronologicalHistory(
             actor: 'Покупатель',
             tone: 'info',
           },
-        });
+        };
+
+        if (comment.createdAt < startOfToday) {
+          priorDayEvents.push(entry);
+        } else {
+          todayOrLaterEvents.push(entry);
+        }
       }
     }
   }
 
   if (decisionEvent) {
-    dynamicEvents.push(decisionEvent);
+    todayOrLaterEvents.push(decisionEvent);
   }
 
-  if (dynamicEvents.length === 0) {
+  if (priorDayEvents.length === 0 && todayOrLaterEvents.length === 0) {
     return [...baseHistory];
   }
 
-  dynamicEvents.sort((a, b) => a.createdAt - b.createdAt);
+  priorDayEvents.sort((a, b) => a.createdAt - b.createdAt);
+  todayOrLaterEvents.sort((a, b) => a.createdAt - b.createdAt);
 
-  return [...baseHistory, ...dynamicEvents.map((item) => item.event)];
+  return [
+    ...priorDayEvents.map((item) => item.event),
+    ...baseHistory,
+    ...todayOrLaterEvents.map((item) => item.event),
+  ];
 }

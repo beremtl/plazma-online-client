@@ -1,7 +1,8 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { MessageSquare, Send, X } from 'lucide-react';
 import type { ItemComment } from '../../types/order';
 import { formatCommentTimestamp } from '../../utils/format';
+import { isBrowserStorageAvailable } from '../../utils/commentsStorage';
 import styles from '../OrderItemsSection.module.css';
 
 interface ItemCommentBoxProps {
@@ -20,6 +21,7 @@ export function ItemCommentBox({
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const inputId = useId();
+  const canPersistLocally = useMemo(() => isBrowserStorageAvailable(), []);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -111,7 +113,9 @@ export function ItemCommentBox({
               Отмена
             </button>
             <span className={styles.commentDemoHint}>
-              Сохраняется в браузере и в истории
+              {canPersistLocally
+                ? 'Сохраняется в браузере и в истории'
+                : 'Только на текущую сессию (localStorage отключён)'}
             </span>
           </div>
         </form>

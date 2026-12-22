@@ -276,6 +276,9 @@ test.describe('Кабинет покупателя · Заявка № 853933', 
     // Вводим черновик комментария, не отправляем и переключаем сценарий
     const row10 = page.locator('tbody tr[data-item-id="10"]');
     await row10.getByRole('button', { name: 'Комментарий менеджеру' }).click();
+    await expect(
+      row10.getByText('Только на текущую сессию (localStorage отключён)'),
+    ).toBeVisible();
     await row10.getByPlaceholder(/Уточните требования/).fill('Неотправленный черновик');
 
     await page.getByLabel(/Демо-сценарий/).selectOption('received');
