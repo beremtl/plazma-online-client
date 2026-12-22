@@ -1,0 +1,24 @@
+# Dependencies & build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Local archives & env
+materials.zip
+playwright-report/
+test-results/
+.env
+.env.local
+.env.*.local

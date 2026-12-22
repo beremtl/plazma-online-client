@@ -1,0 +1,160 @@
+import type { HistoryEvent, ItemComment, ScenarioId } from '../types/order';
+import { SCENARIO_ORDER } from '../data/scenarios';
+import { formatCommentTimestamp } from './format';
+
+export const COMMENTS_STORAGE_KEY = 'plazma-order-853933-comments-v1';
+
+export type CommentsByScenario = Partial<
+  Record<ScenarioId, Record<number, ItemComment[]>>
+>;
+
+const VALID_SCENARIOS = new Set<string>(SCENARIO_ORDER);
+
+function isValidItemComment(value: unknown): value is ItemComment {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const c = value as Record<string, unknown>;
+  return (
+    typeof c.id === 'string' &&
+    typeof c.itemId === 'number' &&
+    typeof c.text === 'string' &&
+    typeof c.createdAt === 'number' &&
+    Number.isFinite(c.createdAt)
+  );
+}
+
+/**
+ * Безопасно получает доступ к window.localStorage внутри try/catch:
+ * при запрещённом хранении данных браузер бросает SecurityError уже на getter.
+ */
+function getSafeBrowserStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Безопасно читает комментарии по сценариям из localStorage.
+ */
+export function loadCommentsFromStorage(
+  storage?: Pick<Storage, 'getItem'> | null,
+): CommentsByScenario {
+  try {
+    const resolvedStorage =
+      storage === undefined ? getSafeBrowserStorage() : storage;
+    if (!resolvedStorage) {
+      return {};
+    }
+
+    const raw = resolvedStorage.getItem(COMMENTS_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) {
+      return {};
+    }
+
+    const sanitized: CommentsByScenario = {};
+    for (const [scenarioKey, itemsMap] of Object.entries(parsed)) {
+      if (
+        !VALID_SCENARIOS.has(scenarioKey) ||
+        typeof itemsMap !== 'object' ||
+        itemsMap === null
+      ) {
+        continue;
+      }
+
+      const validItemsMap: Record<number, ItemComment[]> = {};
+      for (const [itemIdKey, list] of Object.entries(itemsMap)) {
+        const numericId = Number(itemIdKey);
+        if (!Number.isInteger(numericId) || !Array.isArray(list)) {
+          continue;
+        }
+        const validComments = list.filter(isValidItemComment);
+        if (validComments.length > 0) {
+          validItemsMap[numericId] = validComments;
+        }
+      }
+
+      if (Object.keys(validItemsMap).length > 0) {
+        sanitized[scenarioKey as ScenarioId] = validItemsMap;
+      }
+    }
+
+    return sanitized;
+  } catch {
+    return {};
+  }
+}
+
+export function saveCommentsToStorage(
+  commentsByScenario: CommentsByScenario,
+  storage?: Pick<Storage, 'setItem'> | null,
+): void {
+  try {
+    const resolvedStorage =
+      storage === undefined ? getSafeBrowserStorage() : storage;
+    if (!resolvedStorage) {
+      return;
+    }
+
+    resolvedStorage.setItem(
+      COMMENTS_STORAGE_KEY,
+      JSON.stringify(commentsByScenario),
+    );
+  } catch {
+    // SecurityError / QuotaExceededError не должны ломать интерфейс
+  }
+}
+
+export interface TimedHistoryEvent {
+  event: HistoryEvent;
+  createdAt: number;
+}
+
+/**
+ * Объединяет базовую историю сценария с динамическими событиями (комментарии и решения)
+ * в строго хронологическом порядке. Дата комментариев форматируется динамически из createdAt.
+ */
+export function mergeChronologicalHistory(
+  baseHistory: readonly HistoryEvent[],
+  scenarioComments: Record<number, ItemComment[]> | undefined,
+  decisionEvent: TimedHistoryEvent | null,
+  now: Date = new Date(),
+): HistoryEvent[] {
+  const dynamicEvents: TimedHistoryEvent[] = [];
+
+  if (scenarioComments) {
+    for (const commentList of Object.values(scenarioComments)) {
+      for (const comment of commentList) {
+        dynamicEvents.push({
+          createdAt: comment.createdAt,
+          event: {
+            id: `ev-${comment.id}`,
+            timestamp: formatCommentTimestamp(comment.createdAt, now),
+            title: `Комментарий к позиции № ${comment.itemId}`,
+            detail: comment.text,
+            actor: 'Покупатель',
+            tone: 'info',
+          },
+        });
+      }
+    }
+  }
+
+  if (decisionEvent) {
+    dynamicEvents.push(decisionEvent);
+  }
+
+  if (dynamicEvents.length === 0) {
+    return [...baseHistory];
+  }
+
+  dynamicEvents.sort((a, b) => a.createdAt - b.createdAt);
+
+  return [...baseHistory, ...dynamicEvents.map((item) => item.event)];
+}

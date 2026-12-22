@@ -1,0 +1,11 @@
+services:
+  buyer-cabinet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_BASE_PATH: /
+    container_name: plazma-buyer-cabinet
+    ports:
+      - "${PORT:-4173}:80"
+    restart: unless-stopped

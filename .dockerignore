@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.github
+materials.zip
+*.log
+.env
+.env.*
+.DS_Store
+PLAN.md
+e2e
+playwright.config.ts
+playwright-report
+test-results
