@@ -150,7 +150,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml ps
 ```
 
-Затем добавьте в основной Caddy сервера блок из `Caddyfile` (`reverse_proxy 127.0.0.1:4173` для `plazma.186.246.28.64.sslip.io`) и выполните reload Caddy.
+Затем добавьте в основной Caddy сервера (в сети `narad-dopusk_default`) блок из `Caddyfile` (`reverse_proxy plazma-buyer-cabinet:80` для `plazma.186.246.28.64.sslip.io`) и выполните reload Caddy.
 
 После настройки демо открывается без авторизации по прямой ссылке **https://plazma.186.246.28.64.sslip.io/**.
 
