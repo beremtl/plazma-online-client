@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: deploy-vps
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -117,7 +117,9 @@ jobs:
 
           ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" \
             "cd '$VPS_DEPLOY_PATH' && \
-            BIND_HOST='$BIND_HOST' APP_PORT='$APP_PORT' BUILDKIT_PROGRESS=plain docker compose --ansi never -f docker-compose.prod.yml build --quiet --pull && \
+            docker pull -q node:22-alpine && \
+            docker pull -q nginx:1.31.11-alpine-slim && \
+            BIND_HOST='$BIND_HOST' APP_PORT='$APP_PORT' docker compose --ansi never -f docker-compose.prod.yml build -q && \
             BIND_HOST='$BIND_HOST' APP_PORT='$APP_PORT' docker compose --ansi never -f docker-compose.prod.yml up -d --remove-orphans --quiet-pull && \
             docker compose -f docker-compose.prod.yml ps && \
             curl -fsS -I http://127.0.0.1:${APP_PORT}/ >/dev/null && \
