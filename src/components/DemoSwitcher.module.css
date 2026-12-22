@@ -1,161 +1,106 @@
-.bar {
-  background-color: var(--bg-demo-bar);
-  color: var(--text-inverse);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+.root {
+  margin-top: 4px;
 }
 
-.inner {
-  max-width: var(--container-max);
-  margin: 0 auto;
-  padding: 7px 20px;
-  display: flex;
+.toggle {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
+  gap: 7px;
+  min-height: 34px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
 }
 
-.leftGroup {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
+.toggle:hover {
+  color: var(--teal);
 }
 
-.badge {
+.icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.chev {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.chevOpen {
+  transform: rotate(180deg);
+}
+
+.panel {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.itemBtn {
+  width: 100%;
+  display: grid;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--muted);
+}
+
+.itemBtn:hover {
+  background: var(--hover);
+  color: var(--teal);
+}
+
+.itemActive {
+  background: var(--pale);
+  color: var(--teal);
+}
+
+.itemTitle {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.itemHint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.copyLink {
+  margin-top: 8px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  background: rgba(59, 130, 246, 0.22);
-  border: 1px solid rgba(147, 197, 253, 0.35);
-  color: #dbeafe;
+  min-height: 32px;
+  padding: 0 4px;
   font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  color: var(--muted);
+}
+
+.copyLink:hover {
+  color: var(--teal);
+}
+
+.copyIcon {
+  display: block;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
-  cursor: pointer;
-}
-
-.selectWrap {
-  position: relative;
-  min-width: 0;
-  max-width: 340px;
-  flex: 1 1 240px;
-}
-
-.select {
-  width: 100%;
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(148, 163, 184, 0.42);
-  background-color: #1e293b;
-  color: #f8fafc;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.35;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.select:hover {
-  border-color: rgba(203, 213, 225, 0.72);
-  background-color: #273549;
-}
-
-.select:focus-visible {
-  outline: 2px solid #93c5fd;
-  outline-offset: 2px;
-  box-shadow: none;
-}
-
-.select option,
-.select optgroup {
-  background-color: #0f172a;
-  color: #f8fafc;
-}
-
-.hint {
-  font-size: 12.5px;
-  color: #cbd5e1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.actionBtn,
-.resetButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(148, 163, 184, 0.42);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f8fafc;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.actionBtn:hover,
-.resetButton:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(203, 213, 225, 0.7);
-}
-
-.actionBtn:focus-visible,
-.resetButton:focus-visible {
-  outline: 2px solid #93c5fd;
-  outline-offset: 2px;
-  box-shadow: none;
-}
-
-@media (max-width: 960px) {
-  .hint {
-    display: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .inner {
-    padding: 7px 14px;
-    gap: 8px;
-  }
-
-  .badge span {
-    display: none;
-  }
-
-  .badge {
-    padding: 6px;
-  }
-
-  .selectWrap {
-    max-width: none;
-    flex: 1 1 auto;
-  }
-
-  .select {
-    font-size: 12.5px;
-    padding: 5px 8px;
-  }
-
-  .actionLabelDesktop {
-    display: none;
-  }
-
-  .actionBtn {
-    padding: 6px 8px;
-  }
 }

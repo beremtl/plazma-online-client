@@ -8,6 +8,7 @@ import type {
   ShippingEtaGroup,
   UnavailableOrderItem,
 } from '../types/order';
+import { formatShippingEta } from './format';
 
 export function isMatchedItem(item: OrderItem): item is MatchedOrderItem {
   return item.status === 'matched';
@@ -50,8 +51,19 @@ export function isExtendedShippingEta(eta: string): boolean {
 }
 
 /**
+ * Сокращённая подпись срока отгрузки для компактного вывода в строке товара.
+ */
+export function formatCompactShippingEta(eta: string): string {
+  const formatted = formatShippingEta(eta);
+  return formatted
+    .replace(/\s+после оплаты$/i, '')
+    .replace(/рабочих дня/i, 'раб. дня')
+    .replace(/рабочих дней/i, 'раб. дней');
+}
+
+/**
  * Пересчитывает счётчики позиций, процент прогресса, общую сумму в копейках
- * и сгруппированные сроки отгрузки непосредственно из массива товарных строк.
+ * и сгруппированные партии отгрузки непосредственно из массива товарных строк.
  * В сумму входят только подтверждённые позиции со статусом `matched`.
  */
 export function calculateOrderSummary(items: readonly OrderItem[]): OrderSummary {
@@ -61,13 +73,26 @@ export function calculateOrderSummary(items: readonly OrderItem[]): OrderSummary
   let totalKopecks = 0;
   const pendingItems: PendingOrderItem[] = [];
   const attentionItemIds: number[] = [];
-  const etaCounts = new Map<string, number>();
+  const etaGroupsMap = new Map<
+    string,
+    { itemIds: number[]; totalKopecks: number }
+  >();
 
   for (const item of items) {
     if (isMatchedItem(item)) {
+      const lineTotal = calculateLineTotalKopecks(item);
       matchedCount += 1;
-      totalKopecks += calculateLineTotalKopecks(item);
-      etaCounts.set(item.shippingEta, (etaCounts.get(item.shippingEta) ?? 0) + 1);
+      totalKopecks += lineTotal;
+      const existing = etaGroupsMap.get(item.shippingEta);
+      if (existing) {
+        existing.itemIds.push(item.id);
+        existing.totalKopecks += lineTotal;
+      } else {
+        etaGroupsMap.set(item.shippingEta, {
+          itemIds: [item.id],
+          totalKopecks: lineTotal,
+        });
+      }
     } else if (isAnalogApprovalItem(item)) {
       needsApprovalCount += 1;
       attentionItemIds.push(item.id);
@@ -87,13 +112,16 @@ export function calculateOrderSummary(items: readonly OrderItem[]): OrderSummary
   const resolvedPercent =
     totalCount > 0 ? Math.round((resolvedCount / totalCount) * 100) : 0;
 
-  const shippingEtaGroups: ShippingEtaGroup[] = Array.from(etaCounts.entries()).map(
-    ([eta, itemCount]) => ({
-      eta,
-      itemCount,
-      isExtended: isExtendedShippingEta(eta),
-    }),
-  );
+  const shippingEtaGroups: ShippingEtaGroup[] = Array.from(
+    etaGroupsMap.entries(),
+  ).map(([eta, group]) => ({
+    eta,
+    shortEta: formatCompactShippingEta(eta),
+    itemCount: group.itemIds.length,
+    itemIds: group.itemIds,
+    totalKopecks: group.totalKopecks,
+    isExtended: isExtendedShippingEta(eta),
+  }));
 
   return {
     matchedCount,

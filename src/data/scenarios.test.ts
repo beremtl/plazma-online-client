@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildOrderScenarios,
+  CORE_STAGE_ORDER,
+  CORE_STAGES,
   DEFAULT_SCENARIO_ID,
   RAW_ORDER,
   SCENARIO_ORDER,
@@ -11,63 +13,134 @@ import {
   isUnavailableItem,
 } from '../utils/orderCalculations';
 
-describe('buildOrderScenarios', () => {
+describe('buildOrderScenarios (V2 7-stage lifecycle + V1 extra demos)', () => {
   const scenarios = buildOrderScenarios(RAW_ORDER, {
-    baseUrl: '/test-plazma/',
+    baseUrl: '/plazma-online-client/',
   });
 
-  it('opens on partial_unpaid by default with exact totals, 90% progress, and working PDF URL', () => {
-    expect(DEFAULT_SCENARIO_ID).toBe('partial_unpaid');
+  it('defines 7 core stages with visible item counts [10, 10, 10, 10, 9, 9, 9]', () => {
+    expect(CORE_STAGES).toHaveLength(7);
+    expect(CORE_STAGE_ORDER).toEqual([
+      'created',
+      'working',
+      'approval',
+      'payment',
+      'paid',
+      'delivery',
+      'delivered',
+    ]);
+
+    const itemCounts = CORE_STAGE_ORDER.map((id) => scenarios[id].items.length);
+    const displayCounts = CORE_STAGE_ORDER.map(
+      (id) => scenarios[id].displayItems.length,
+    );
+    expect(itemCounts).toEqual([10, 10, 10, 10, 9, 9, 9]);
+    expect(displayCounts).toEqual([10, 10, 10, 10, 9, 9, 9]);
+  });
+
+  it('opens on payment by default with 9/10, 131 786 ₽, item #10 first, and working PDF URL', () => {
+    expect(DEFAULT_SCENARIO_ID).toBe('payment');
 
     const defaultScenario = scenarios[DEFAULT_SCENARIO_ID];
     expect(defaultScenario.isDefault).toBe(true);
-    expect(defaultScenario.stage).toBe('partially_matched');
+    expect(defaultScenario.stageLabel).toBe('Ждет оплаты');
+    expect(defaultScenario.headline).toBe('Подобрано 9 из 10 позиций');
     expect(defaultScenario.paymentStatus).toBe('unpaid');
+    expect(defaultScenario.billStatusLabel).toBe('Счёт не оплачен');
     expect(defaultScenario.summary.matchedCount).toBe(9);
     expect(defaultScenario.summary.pendingCount).toBe(1);
-    expect(defaultScenario.summary.matchedPercent).toBe(90);
     expect(defaultScenario.summary.totalKopecks).toBe(13178600);
+    expect(defaultScenario.displayItems[0]?.id).toBe(10);
+    expect(defaultScenario.items[0]?.id).toBe(1);
+    expect(defaultScenario.items[9]?.id).toBe(10);
+    expect(defaultScenario.lead.linkText).toBe('тройник из строки № 10');
+    expect(defaultScenario.lead.linkItemId).toBe(10);
     expect(defaultScenario.invoice.availability).toBe('available');
     expect(defaultScenario.invoice.number).toBe('DEMO-853933');
     expect(defaultScenario.invoice.url).toBe(
-      '/test-plazma/materials/invoice-demo.pdf',
+      '/plazma-online-client/materials/invoice-demo.pdf',
     );
-    expect(defaultScenario.focusItemId).toBe(10);
-    expect(defaultScenario.history.length).toBeGreaterThanOrEqual(3);
-    expect(defaultScenario.offerValidityNote).toContain('3 рабочих дня');
-    expect(defaultScenario.revisions).toHaveLength(1);
-    expect(defaultScenario.revisions[0]?.status).toBe('active');
-    expect(defaultScenario.revisions[0]?.totalKopecks).toBe(13178600);
+    expect(defaultScenario.history).toHaveLength(4);
   });
 
-  it('hides prices and disables invoice download on early processing stages', () => {
-    for (const id of ['received', 'matching'] as const) {
-      const scenario = scenarios[id];
-      expect(scenario.summary.matchedCount).toBe(0);
-      expect(scenario.summary.pendingCount).toBe(10);
-      expect(scenario.summary.matchedPercent).toBe(0);
-      expect(scenario.summary.totalKopecks).toBe(0);
-      expect(scenario.paymentStatus).toBe('not_issued');
-      expect(scenario.invoice.availability).toBe('not_issued');
-      expect(scenario.invoice.url).toBeNull();
-      expect(scenario.revisions).toEqual([]);
-      expect(scenario.offerValidityNote).toBeNull();
+  it('hides prices and PDF on created and working stages without showing 0 ₽ or old warnings', () => {
+    for (const id of ['created', 'working'] as const) {
+      const s = scenarios[id];
+      expect(s.showPrices).toBe(false);
+      expect(s.summary.matchedCount).toBe(0);
+      expect(s.summary.pendingCount).toBe(10);
+      expect(s.summary.totalKopecks).toBe(0);
+      expect(s.paymentStatus).toBe('not_issued');
+      expect(s.invoice.availability).toBe('not_issued');
+      expect(s.invoice.url).toBeNull();
+      expect(s.shippingButtonLabel).toBeNull();
+      expect(s.lead.before).not.toContain('Стоимость пока неизвестна');
     }
+
+    expect(scenarios.created.isRequestedOnly).toBe(true);
+    expect(scenarios.created.eyebrow).toBe('');
+    expect(scenarios.created.headline).toBe('Мы приняли вашу заявку');
+    expect(scenarios.created.lead.before).toBe(
+      'Менеджер начнёт подбор по всем 10 позициям. От вас пока ничего не требуется.',
+    );
+    expect(scenarios.working.isRequestedOnly).toBe(false);
+    expect(scenarios.working.headline).toBe('Подбираем товары');
+
+    const returnedScenarios = buildOrderScenarios(RAW_ORDER, {
+      returnedToWork: true,
+    });
+    expect(returnedScenarios.working.lead.before).toContain(
+      'Вы вернули предложение на доработку',
+    );
+    expect(returnedScenarios.working.history.map((e) => e.title)).toContain(
+      'Возвращено в работу',
+    );
   });
 
-  it('demonstrates payment independence on partial_paid while keeping item 10 pending', () => {
-    const paidScenario = scenarios.partial_paid;
-    expect(paidScenario.stage).toBe('partially_matched');
-    expect(paidScenario.paymentStatus).toBe('paid');
-    expect(paidScenario.summary.matchedCount).toBe(9);
-    expect(paidScenario.summary.pendingCount).toBe(1);
-    expect(paidScenario.summary.totalKopecks).toBe(13178600);
-    expect(paidScenario.invoice.availability).toBe('available');
+  it('exposes PDF and 9-item approval on approval stage with first invoice log entry at stage 2', () => {
+    const approval = scenarios.approval;
+    expect(approval.stageLabel).toBe('На согласовании');
+    expect(approval.headline).toBe('Проверьте 9 позиций');
+    expect(approval.proposalState).toBe('pending_approval');
+    expect(approval.paymentStatus).toBe('unpaid');
+    expect(approval.billStatusLabel).toBe('Счёт на согласовании');
+    expect(approval.invoice.availability).toBe('available');
+    expect(approval.invoice.url).toBe(
+      '/plazma-online-client/materials/invoice-demo.pdf',
+    );
+    expect(approval.displayItems[0]?.id).toBe(10);
+    expect(approval.history).toHaveLength(3);
+    expect(approval.history[2]?.title).toBe('На согласовании');
+    expect(approval.history[2]?.detail).toContain('DEMO-853933');
   });
 
-  it('handles interactive analog approval transitions (pending -> approved -> rejected)', () => {
+  it('excludes item #10 completely on paid, delivery, and delivered stages', () => {
+    for (const id of ['paid', 'delivery', 'delivered'] as const) {
+      const s = scenarios[id];
+      expect(s.paymentStatus).toBe('paid');
+      expect(s.billStatusLabel).toBe('Счёт оплачен');
+      expect(s.items).toHaveLength(9);
+      expect(s.displayItems).toHaveLength(9);
+      expect(s.items.some((item) => item.id === 10)).toBe(false);
+      expect(s.summary.totalCount).toBe(9);
+      expect(s.summary.matchedCount).toBe(9);
+      expect(s.summary.pendingCount).toBe(0);
+      expect(s.summary.totalKopecks).toBe(13178600);
+      expect(s.invoice.availability).toBe('available');
+      expect(s.billSubline).toBe(
+        'В учебном PDF указан статус на момент выставления счёта.',
+      );
+      expect(s.headline).not.toContain('9 из 10');
+    }
+
+    expect(scenarios.paid.listHeading).toBe('Оплаченные позиции');
+    expect(scenarios.delivery.listHeading).toBe('Состав доставки');
+    expect(scenarios.delivered.listHeading).toBe('Полученные товары');
+    expect(scenarios.delivered.pdfNote).toBe('Архивный документ');
+  });
+
+  it('preserves V1 interactive analog approval transitions (pending -> approved -> rejected)', () => {
     const pendingAnalog = scenarios.analog_approval;
-    expect(pendingAnalog.stage).toBe('partially_matched');
     expect(pendingAnalog.summary.matchedCount).toBe(9);
     expect(pendingAnalog.summary.needsApprovalCount).toBe(1);
     expect(pendingAnalog.summary.totalKopecks).toBe(13178600);
@@ -83,7 +156,7 @@ describe('buildOrderScenarios', () => {
     const approvedAnalog = buildOrderScenarios(RAW_ORDER, {
       analogDecision: 'approved',
     }).analog_approval;
-    expect(approvedAnalog.stage).toBe('ready');
+    expect(approvedAnalog.proposalState).toBe('ready');
     expect(approvedAnalog.paymentStatus).toBe('not_issued');
     expect(approvedAnalog.summary.matchedCount).toBe(10);
     expect(approvedAnalog.summary.matchedPercent).toBe(100);
@@ -91,63 +164,57 @@ describe('buildOrderScenarios', () => {
     expect(approvedAnalog.invoice.availability).toBe('pending_reissue');
     expect(approvedAnalog.revisions).toHaveLength(2);
     expect(approvedAnalog.revisions[0]?.status).toBe('superseded');
-    expect(approvedAnalog.revisions[0]?.statusLabel).toBe('Заменён');
-    expect(approvedAnalog.revisions[1]?.version).toBe(2);
-    expect(approvedAnalog.revisions[1]?.status).toBe('active');
     expect(approvedAnalog.revisions[1]?.deltaKopecks).toBe(648000);
 
     const rejectedAnalog = buildOrderScenarios(RAW_ORDER, {
       analogDecision: 'rejected',
     }).analog_approval;
-    expect(rejectedAnalog.stage).toBe('partially_matched');
     expect(rejectedAnalog.summary.matchedCount).toBe(9);
     expect(rejectedAnalog.summary.pendingCount).toBe(1);
     expect(rejectedAnalog.summary.totalKopecks).toBe(13178600);
     expect(rejectedAnalog.invoice.availability).toBe('available');
   });
 
-  it('distinguishes unavailable item from pending search and closes matching at 9/10', () => {
+  it('preserves V1 item_unavailable and ready_demo extra scenarios', () => {
     const unavailableScenario = scenarios.item_unavailable;
-    expect(unavailableScenario.stage).toBe('ready');
+    expect(unavailableScenario.proposalState).toBe('ready');
     expect(unavailableScenario.paymentStatus).toBe('unpaid');
     expect(unavailableScenario.summary.matchedCount).toBe(9);
-    expect(unavailableScenario.summary.pendingCount).toBe(0);
     expect(unavailableScenario.summary.unavailableCount).toBe(1);
     expect(unavailableScenario.summary.resolvedPercent).toBe(100);
-    expect(unavailableScenario.summary.totalKopecks).toBe(13178600);
-    expect(unavailableScenario.invoice.availability).toBe('available');
-    expect(unavailableScenario.invoice.secondaryNote).toContain(
+    expect(unavailableScenario.billSubline).toContain(
       'на момент выставления счёта',
     );
+    const item10Unavail = unavailableScenario.items.find((i) => i.id === 10);
+    expect(item10Unavail && isUnavailableItem(item10Unavail)).toBe(true);
 
-    const item10 = unavailableScenario.items.find((i) => i.id === 10);
-    expect(item10 && isUnavailableItem(item10)).toBe(true);
-  });
-
-  it('keeps paymentStatus as not_issued and does not substitute the 9-item PDF in ready_demo', () => {
     const readyScenario = scenarios.ready_demo;
-    expect(readyScenario.stage).toBe('ready');
+    expect(readyScenario.proposalState).toBe('ready');
     expect(readyScenario.paymentStatus).toBe('not_issued');
     expect(readyScenario.summary.matchedCount).toBe(10);
-    expect(readyScenario.summary.pendingCount).toBe(0);
     expect(readyScenario.summary.totalKopecks).toBe(13758600);
     expect(readyScenario.invoice.availability).toBe('pending_reissue');
     expect(readyScenario.invoice.url).toBeNull();
-
-    const item10 = readyScenario.items.find((i) => i.id === 10);
-    expect(item10 && isMatchedItem(item10) && item10.isDemoMock).toBe(true);
+    const item10Ready = readyScenario.items.find((i) => i.id === 10);
+    expect(item10Ready && isMatchedItem(item10Ready) && item10Ready.isDemoMock).toBe(
+      true,
+    );
   });
 
-  it('does not expose technical filenames like order.json in buyer-facing strings', () => {
+  it('does not expose technical filenames or invalid SN4 phrasing in buyer-facing text', () => {
+    expect(SCENARIO_ORDER).toHaveLength(10);
     for (const id of SCENARIO_ORDER) {
       const s = scenarios[id];
       const textFields = [
-        s.shortLabel,
-        s.switcherHint,
+        s.stageLabel,
+        s.eyebrow,
         s.headline,
-        s.statusDetail,
-        s.nextStepText,
-        s.buyerGuidance,
+        s.lead.before,
+        s.lead.linkText ?? '',
+        s.lead.after ?? '',
+        s.billStatusLabel,
+        s.billSubline ?? '',
+        s.footnote,
         s.invoice.note,
         s.invoice.secondaryNote ?? '',
         ...s.history.flatMap((h) => [h.title, h.detail]),
@@ -157,12 +224,5 @@ describe('buildOrderScenarios', () => {
         expect(value).not.toMatch(/вместо SN4/i);
       }
     }
-  });
-
-  it('keeps all 7 scenarios registered and immutable on repeated builds', () => {
-    expect(SCENARIO_ORDER).toHaveLength(7);
-    const rebuilt = buildOrderScenarios(RAW_ORDER, { baseUrl: '/' });
-    expect(rebuilt.partial_unpaid.items).toHaveLength(10);
-    expect(rebuilt.partial_unpaid.summary.totalKopecks).toBe(13178600);
   });
 });

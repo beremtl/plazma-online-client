@@ -51,7 +51,18 @@ describe('commentsStorage and chronological history merging', () => {
     expect(restored.analog_approval?.[10]?.[0]?.text).toBe(
       'Нужен сертификат на Ostendorf',
     );
-    expect(restored.received).toBeUndefined();
+    expect(restored.created).toBeUndefined();
+  });
+
+  it('migrates legacy scenario keys (e.g. partial_unpaid -> payment) when reading storage', () => {
+    const legacyJson = JSON.stringify({
+      partial_unpaid: {
+        10: [{ id: 'c-old', itemId: 10, text: 'Старый комм.', createdAt: 2000 }],
+      },
+    });
+    const fakeStorage = { getItem: () => legacyJson };
+    const restored = loadCommentsFromStorage(fakeStorage);
+    expect(restored.payment?.[10]?.[0]?.text).toBe('Старый комм.');
   });
 
   it('does not throw when accessing window.localStorage getter raises SecurityError', () => {
@@ -69,7 +80,7 @@ describe('commentsStorage and chronological history merging', () => {
     expect(isBrowserStorageAvailable()).toBe(false);
     expect(() =>
       saveCommentsToStorage({
-        partial_unpaid: {
+        payment: {
           10: [{ id: 'c-x', itemId: 10, text: 'Test', createdAt: 1000 }],
         },
       }),
@@ -84,7 +95,7 @@ describe('commentsStorage and chronological history merging', () => {
   });
 
   it('formats comment dates dynamically from createdAt (Сегодня / Вчера / календарная дата)', () => {
-    const now = new Date(2026, 11, 22, 14, 30, 0); // 22 Dec 2026, 14:30
+    const now = new Date(2026, 11, 22, 14, 30, 0);
     const sameDay = new Date(2026, 11, 22, 9, 5, 0).getTime();
     const yesterday = new Date(2026, 11, 21, 18, 45, 0).getTime();
     const earlier = new Date(2026, 11, 15, 11, 20, 0).getTime();
@@ -98,11 +109,8 @@ describe('commentsStorage and chronological history merging', () => {
     const baseHistory: HistoryEvent[] = [
       {
         id: 'base-1',
-        timestamp: 'Сегодня, 10:22',
         title: 'Предложен аналог',
         detail: 'Детали',
-        actor: 'Менеджер',
-        tone: 'warning',
       },
     ];
 
@@ -132,8 +140,6 @@ describe('commentsStorage and chronological history merging', () => {
         timestamp: 'Сегодня, 12:02',
         title: 'Покупатель согласовал замену',
         detail: '10 из 10',
-        actor: 'Покупатель',
-        tone: 'success' as const,
       },
     };
 
@@ -154,44 +160,38 @@ describe('commentsStorage and chronological history merging', () => {
     expect(merged[3]?.timestamp).toBe('Сегодня, 12:05');
   });
 
-  it('places previous-day comments before today system events in chronological history', () => {
+  it('places previous-day comments before today events and filters by visibleItemIds', () => {
     const baseHistory: HistoryEvent[] = [
       {
         id: 'today-base',
-        timestamp: 'Сегодня, 09:15',
-        title: 'Заявка зарегистрирована',
+        title: 'Создана',
         detail: '10 позиций',
-        actor: 'Система',
-        tone: 'neutral',
       },
     ];
 
     const now = new Date(2026, 11, 22, 14, 0, 0);
     const yesterdayComment: ItemComment = {
       id: 'c-yesterday',
-      itemId: 10,
+      itemId: 1,
       text: 'Вчерашний вопрос',
       createdAt: new Date(2026, 11, 21, 18, 30, 0).getTime(),
     };
-    const todayComment: ItemComment = {
-      id: 'c-today',
+    const hiddenItemComment: ItemComment = {
+      id: 'c-hidden',
       itemId: 10,
-      text: 'Сегодняшний вопрос',
+      text: 'Скрытая позиция',
       createdAt: new Date(2026, 11, 22, 11, 0, 0).getTime(),
     };
 
     const merged = mergeChronologicalHistory(
       baseHistory,
-      { 10: [todayComment, yesterdayComment] },
+      { 1: [yesterdayComment], 10: [hiddenItemComment] },
       null,
       now,
+      new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]),
     );
 
-    expect(merged.map((e) => e.id)).toEqual([
-      'ev-c-yesterday',
-      'today-base',
-      'ev-c-today',
-    ]);
+    expect(merged.map((e) => e.id)).toEqual(['ev-c-yesterday', 'today-base']);
     expect(merged[0]?.timestamp).toBe('Вчера, 18:30');
   });
 });

@@ -108,19 +108,53 @@ export interface RawOrderData {
 }
 
 /**
- * Этап обработки входящей заявки глазами покупателя.
- * Не зависит от статуса оплаты выставленного счёта.
+ * Семь основных этапов жизненного цикла заявки глазами покупателя (V2).
  */
-export type ProcessingStage =
+export type CoreStageId =
+  | 'created'
+  | 'working'
+  | 'approval'
+  | 'payment'
+  | 'paid'
+  | 'delivery'
+  | 'delivered';
+
+/**
+ * Дополнительные демонстрационные B2B-сценарии (сохранены из V1).
+ */
+export type ExtraDemoId =
+  | 'analog_approval'
+  | 'item_unavailable'
+  | 'ready_demo';
+
+export type ScenarioId = CoreStageId | ExtraDemoId;
+
+export type LegacyScenarioAlias =
   | 'received'
   | 'matching'
-  | 'partially_matched'
+  | 'partial_unpaid'
+  | 'partial_paid';
+
+export type ScenarioKind = 'core' | 'extra_demo';
+
+/**
+ * Состояние предложения отдельно от статуса оплаты и исполнения поставки.
+ */
+export type ProposalState =
+  | 'collecting'
+  | 'pending_approval'
+  | 'approved'
   | 'ready';
 
 /**
  * Независимый статус оплаты конкретного счёта.
  */
 export type PaymentStatus = 'not_issued' | 'unpaid' | 'paid';
+
+/**
+ * Этап исполнения оплаченной поставки.
+ */
+export type DeliveryPhase = 'none' | 'preparing' | 'in_transit' | 'delivered';
 
 export type InvoiceAvailability = 'not_issued' | 'available' | 'pending_reissue';
 
@@ -137,7 +171,10 @@ export interface InvoiceViewModel {
 
 export interface ShippingEtaGroup {
   eta: string;
+  shortEta: string;
   itemCount: number;
+  itemIds: number[];
+  totalKopecks: number;
   isExtended: boolean;
 }
 
@@ -187,57 +224,63 @@ export interface ItemComment {
 
 export interface HistoryEvent {
   id: string;
-  timestamp: string;
+  timestamp?: string;
   title: string;
   detail: string;
-  actor: string;
-  tone: 'neutral' | 'info' | 'success' | 'warning';
+  actor?: string;
+  tone?: 'neutral' | 'info' | 'success' | 'warning';
 }
 
-export type ScenarioId =
-  | 'received'
-  | 'matching'
-  | 'partial_unpaid'
-  | 'partial_paid'
-  | 'analog_approval'
-  | 'item_unavailable'
-  | 'ready_demo';
-
-export type ScenarioGroup = 'core' | 'b2b_extended';
-
-export interface StageDefinition {
-  id: ProcessingStage;
-  stepNumber: number;
+export interface CoreStageDefinition {
+  id: CoreStageId;
+  index: number;
   label: string;
-  shortLabel: string;
-  description: string;
+}
+
+export interface LeadContent {
+  before: string;
+  linkText?: string;
+  linkItemId?: number;
+  after?: string;
 }
 
 export interface OrderScenario {
   id: ScenarioId;
-  group: ScenarioGroup;
-  shortLabel: string;
-  switcherHint: string;
+  kind: ScenarioKind;
+  /** Индекс этапа 0..6 для основных этапов или null для дополнительных демо. */
+  coreStageIndex: number | null;
+  /** Ближайший этап в шкале (для визуальной ориентации в доп. сценариях). */
+  contextStageIndex: number;
   isDefault: boolean;
   isDemoVariant: boolean;
   orderNumber: string;
   payer: PayerInfo;
-  stage: ProcessingStage;
-  paymentStatus: PaymentStatus;
-  actionRequired: boolean;
-  actionBadgeLabel: string;
+  stageLabel: string;
+  eyebrow: string;
   headline: string;
-  statusDetail: string;
-  nextStepText: string;
-  buyerGuidance: string;
+  lead: LeadContent;
+  proposalState: ProposalState;
+  paymentStatus: PaymentStatus;
+  billStatusLabel: string;
+  deliveryPhase: DeliveryPhase;
+  /** Показывать ли цены, артикулы поставщика и блок счёта. */
+  showPrices: boolean;
+  /** Этап «Создана»: строки без статуса и без блока предложения в карточке. */
+  isRequestedOnly: boolean;
+  listHeading: string;
+  shippingButtonLabel: string | null;
+  pdfNote: string | null;
+  billSubline: string | null;
+  footnote: string;
   vatNote: string;
-  offerValidityNote: string | null;
+  /** Позиции этапа в исходной нумерации (10 на этапах 0–3 и доп. демо, 9 на этапах 4–6). */
   items: OrderItem[];
+  /** Позиции в порядке вывода на экране (№ 10 первой на этапах 2–3 и в части доп. демо). */
+  displayItems: OrderItem[];
   summary: OrderSummary;
   invoice: InvoiceViewModel;
   revisions: OfferRevision[];
   history: HistoryEvent[];
-  /** Идентификатор позиции для быстрого перехода из сводки и карточки счёта. */
-  focusItemId: number | null;
-  focusItemLabel: string | null;
+  /** Признак перехода на «В работе» кнопкой «Вернуть в работу». */
+  returnedToWork?: boolean;
 }

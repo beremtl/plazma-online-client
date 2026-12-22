@@ -1,7 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-test.describe('Кабинет покупателя · Заявка № 853933', () => {
-  test('показывает исходную заявку 9 из 10, падежи, реквизиты, партии и сохраняет комментарии после перезагрузки', async ({
+const CORE_HASHES = [
+  'created',
+  'working',
+  'approval',
+  'payment',
+  'paid',
+  'delivery',
+  'delivered',
+] as const;
+
+const EXPECTED_COUNTS = [10, 10, 10, 10, 9, 9, 9] as const;
+
+test.describe('Кабинет покупателя V2 · Заявка № 853933', () => {
+  test('открывает «Ждет оплаты» по умолчанию, поддерживает прямые 7 #hash, F5, счётчики 10..9 и совместимость ?scenario=', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -11,100 +25,366 @@ test.describe('Кабинет покупателя · Заявка № 853933', 
       }
     });
 
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1366, height: 860 });
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { name: /Заявка №\s*853933/ })).toBeVisible();
-    await expect(page.getByText('131 786 ₽').first()).toBeVisible();
-    await expect(page.getByText('Оплата: Не оплачен')).toBeVisible();
-    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '90');
+    // Чистый URL → «Ждет оплаты», 9 из 10, 131 786 ₽, PDF и № 10 первой в списке
     await expect(
-      page
-        .getByRole('table')
-        .getByText('Без учёта 1 позиции в подборе — итог может измениться'),
+      page.getByRole('heading', { name: 'Подобрано 9 из 10 позиций' }),
     ).toBeVisible();
-    await expect(page.getByText('График отгрузки по партиям')).toBeVisible();
-    await expect(page.getByText(/Партия 1 · 7 позиций/)).toBeVisible();
-    await expect(page.getByText(/Цены актуальны 3 рабочих дня/)).toBeVisible();
-
-    // Комментарий менеджеру по позиции № 10 сохраняется после перезагрузки и изолирован по сценарию
-    const row10 = page.locator('tbody tr[data-item-id="10"]');
-    await row10.getByRole('button', { name: 'Комментарий менеджеру' }).click();
-    await row10
-      .getByPlaceholder(/Уточните требования/)
-      .fill('Подойдёт ли вариант с уплотнением EPDM?');
-    await row10.getByRole('button', { name: 'Отправить' }).click();
     await expect(
-      row10.getByText('Подойдёт ли вариант с уплотнением EPDM?'),
+      page.locator('#summary').getByText('131 786 ₽'),
+    ).toBeVisible();
+    await expect(page.getByText('Счёт не оплачен')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: /Скачать счёт · PDF/ }),
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-rail] [aria-current="step"]'),
+    ).toContainText('Ждет оплаты');
+
+    const firstRow = page.locator('#items button[data-item-id]').first();
+    await expect(firstRow).toHaveAttribute('data-item-id', '10');
+    await expect(firstRow).toContainText('На подборе');
+    await expect(firstRow).toContainText('Вне счёта');
+
+    // Фраза «тройник из строки № 10» в лиде открывает карточку № 10
+    await page.getByRole('button', { name: 'тройник из строки № 10' }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Позиция № 10');
+    await expect(dialog).toContainText('10 из 10');
+    await expect(dialog).toContainText('Не входит в счёт DEMO-853933.');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
+    // Каждый из 7 #hash открывается напрямую, сохраняется после F5 и даёт [10,10,10,10,9,9,9] строк
+    for (let i = 0; i < CORE_HASHES.length; i += 1) {
+      const hash = CORE_HASHES[i];
+      await page.goto(`/#${hash}`);
+      await expect(page.locator('#items button[data-item-id]')).toHaveCount(
+        EXPECTED_COUNTS[i],
+      );
+
+      // PDF доступен начиная с третьего этапа (#approval)
+      const pdfLinks = page.getByRole('link', { name: /Скачать счёт · PDF/ });
+      if (i < 2) {
+        await expect(pdfLinks).toHaveCount(0);
+        await expect(
+          page.getByText('Счёт появится на этапе согласования.'),
+        ).toBeVisible();
+        await expect(page.locator('body')).not.toContainText(
+          'Стоимость пока неизвестна',
+        );
+      } else {
+        await expect(pdfLinks.first()).toBeVisible();
+      }
+
+      // F5 сохраняет этап
+      await page.reload();
+      await expect(page.locator('#items button[data-item-id]')).toHaveCount(
+        EXPECTED_COUNTS[i],
+      );
+      await expect(page).toHaveURL(new RegExp(`#${hash}$`));
+    }
+
+    // Неизвестный hash → fallback на «Ждет оплаты»
+    await page.goto('/#nonexistent');
+    await expect(
+      page.getByRole('heading', { name: 'Подобрано 9 из 10 позиций' }),
     ).toBeVisible();
 
-    // После F5 комментарий остаётся на месте
-    await page.reload();
+    // Совместимость со старыми ?scenario= и приоритет явного #hash
+    await page.goto('/?scenario=received');
     await expect(
-      page
-        .locator('tbody tr[data-item-id="10"]')
-        .getByText('Подойдёт ли вариант с уплотнением EPDM?'),
+      page.getByRole('heading', { name: 'Мы приняли вашу заявку' }),
     ).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('Заявка принята');
 
-    // Переключение на «Заявка получена» не переносит комментарий из 9/10
-    await page.getByLabel(/Демо-сценарий/).selectOption('received');
+    await page.goto('/?scenario=received#delivery');
     await expect(
-      page.getByText('Подойдёт ли вариант с уплотнением EPDM?'),
-    ).toHaveCount(0);
-    await page.getByLabel(/Демо-сценарий/).selectOption('partial_unpaid');
+      page.getByRole('heading', { name: 'Заказ передан перевозчику' }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/#delivery$/);
+    await expect(page).not.toHaveURL(/scenario=/);
 
-    // Реквизиты с сохранением ведущих нулей ИНН и КПП
-    await page.getByRole('button', { name: 'Реквизиты' }).click();
-    await expect(page.getByText('0000000000')).toBeVisible();
-    await expect(page.getByText('000000000', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Скрыть реквизиты' }).click();
-
-    // Раскрываемая история обработки содержит и базовые события, и новый комментарий
-    await page.getByRole('button', { name: /История обработки заявки/ }).click();
-    await expect(page.getByText('Заявка № 853933 зарегистрирована')).toBeVisible();
-    await expect(page.getByText('Комментарий к позиции № 10')).toBeVisible();
-
-    // В интерфейсе нет технических имён файлов и «SN8 вместо SN4»
-    await expect(page.locator('body')).not.toContainText('order.json');
-    await expect(page.locator('body')).not.toContainText('вместо SN4');
     expect(consoleErrors).toEqual([]);
   });
 
-  test('согласование аналога под фильтром не ломает список и сохраняет хронологию истории', async ({
+  test('согласование 9 позиций, отмена, возврат в работу и история на этапе #approval', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.goto('/#approval');
 
-    // 1. Выбираем сценарий согласования аналога
-    await page.getByLabel(/Демо-сценарий/).selectOption('analog_approval');
-    await expect(page).toHaveURL(/\?scenario=analog_approval/);
+    await expect(
+      page.getByRole('heading', { name: 'Проверьте 9 позиций' }),
+    ).toBeVisible();
+    await expect(page.getByText('Счёт на согласовании')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: /Скачать счёт · PDF/ }),
+    ).toBeVisible();
 
-    // 2. Оставляем комментарий ДО согласования
-    const row10 = page.locator('tbody tr[data-item-id="10"]');
-    await row10.getByRole('button', { name: 'Комментарий менеджеру' }).click();
-    await row10
+    // История на #approval содержит первое появление счёта именно на согласовании
+    await page.getByRole('button', { name: 'История заявки' }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toContainText('На согласовании');
+    await expect(dialog).toContainText('DEMO-853933');
+    await dialog.getByRole('button', { name: 'Закрыть' }).click();
+
+    // Диалог подтверждения: отмена оставляет на #approval
+    await page.getByRole('button', { name: 'Согласовать 9 позиций' }).click();
+    await expect(dialog).toContainText('Согласовать предложение?');
+    await expect(dialog).toContainText('131 786 ₽');
+    await expect(dialog).toContainText('Тройник № 10 подберём отдельно');
+    await dialog.getByRole('button', { name: 'Отмена' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/#approval$/);
+
+    // Подтверждение переводит на #payment
+    await page.getByRole('button', { name: 'Согласовать 9 позиций' }).click();
+    await dialog.getByRole('button', { name: 'Согласовать 9 позиций' }).click();
+    await expect(page).toHaveURL(/#payment$/);
+    await expect(
+      page.getByRole('heading', { name: 'Подобрано 9 из 10 позиций' }),
+    ).toBeVisible();
+
+    // Возврат в работу с #approval → #working с текстом о доработке и записью в истории
+    await page.locator('[data-stage-step="approval"]').click();
+    await page.getByRole('button', { name: 'Вернуть в работу' }).click();
+    await expect(page).toHaveURL(/#working$/);
+    await expect(
+      page.getByText(/Вы вернули предложение на доработку/),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'История заявки' }).click();
+    await expect(dialog).toContainText('Возвращено в работу');
+    await page.keyboard.press('Escape');
+  });
+
+  test('постоплатные этапы исключают № 10, поиск скрытых данных пуст, модалки циклически листаются и возвращают фокус', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.goto('/#working');
+
+    // На #working скрытый артикул DEMO-001 не участвует в поиске
+    await page.getByRole('button', { name: 'Поиск товаров' }).click();
+    await page.getByPlaceholder('Название или артикул').fill('DEMO-001');
+    await expect(page.getByText('Таких позиций нет.')).toBeVisible();
+    await page.getByRole('button', { name: 'Сбросить поиск' }).click();
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(10);
+
+    // Переходим на #paid — диалоги и поиск сбрасываются, остаётся 9 позиций
+    await page.locator('[data-stage-step="paid"]').click();
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(9);
+    await expect(page.locator('#items button[data-item-id="10"]')).toHaveCount(0);
+
+    // Поиск DN160/110 после оплаты пуст
+    await page.getByRole('button', { name: 'Поиск товаров' }).click();
+    await page.getByPlaceholder('Название или артикул').fill('DN160/110');
+    await expect(page.getByText('Таких позиций нет.')).toBeVisible();
+    await page.getByRole('button', { name: 'Закрыть' }).click();
+
+    // Карточка № 1 на #paid: 1 из 9, назад ведёт к № 9, Escape возвращает фокус на строку № 1
+    const item1Btn = page.locator('#items button[data-item-id="1"]');
+    await item1Btn.click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toContainText('Позиция № 1');
+    await expect(dialog).toContainText('1 из 9');
+
+    const prevBtn = dialog.getByRole('button', { name: 'Предыдущая позиция' });
+    await prevBtn.click();
+    await expect(dialog).toContainText('Позиция № 9');
+    await expect(dialog).toContainText('9 из 9');
+    await expect(prevBtn).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(item1Btn).toBeFocused();
+
+    // Модалка сроков отгрузки на #paid: 65 844 ₽ и 65 942 ₽, без упоминания № 10
+    await page.getByRole('button', { name: 'Сроки отгрузки' }).first().click();
+    await expect(dialog).toContainText('65 844 ₽');
+    await expect(dialog).toContainText('65 942 ₽');
+    await expect(dialog).not.toContainText('Позиция № 10');
+    await page.keyboard.press('Escape');
+
+    // Этап #delivery: «Состав доставки», статус «В пути», без «9 из 10»
+    await page.locator('[data-stage-step="delivery"]').click();
+    await expect(
+      page.getByRole('heading', { name: 'Заказ передан перевозчику' }),
+    ).toBeVisible();
+    await expect(page.locator('#items button[data-item-id]').first()).toContainText(
+      'В пути',
+    );
+    await expect(page.locator('h1')).not.toContainText('9 из 10');
+
+    // Возврат на #payment восстанавливает все 10 позиций
+    await page.locator('[data-stage-step="payment"]').click();
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(10);
+    await expect(
+      page.locator('#items button[data-item-id]').first(),
+    ).toHaveAttribute('data-item-id', '10');
+
+    // Реквизиты плательщика: ведущие нули и закрытие по клику на фон
+    await page
+      .getByRole('button', { name: /ООО Учебный покупатель/ })
+      .click();
+    await expect(dialog).toContainText('0000000000');
+    await expect(dialog).toContainText('000000000');
+    await page.mouse.click(5, 5);
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('PDF совпадает побайтово с materials/, Excel и печать A4 выгружают полный состав этапа (10 на #payment, 9 на #paid)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.goto('/#payment');
+
+    // Побайтовая сверка скачанного PDF с оригиналом из materials/
+    const [pdfDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: /Скачать счёт · PDF/ }).click(),
+    ]);
+    expect(pdfDownload.suggestedFilename()).toBe('invoice-demo.pdf');
+    const downloadedPath = await pdfDownload.path();
+    expect(downloadedPath).not.toBeNull();
+    const originalPdf = readFileSync(
+      resolve(process.cwd(), 'materials/invoice-demo.pdf'),
+    );
+    const downloadedPdf = readFileSync(downloadedPath!);
+    expect(downloadedPdf.equals(originalPdf)).toBe(true);
+
+    // Excel на #payment
+    const [excelPayment] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Скачать Excel/ }).click(),
+    ]);
+    expect(excelPayment.suggestedFilename()).toBe('zayavka-853933.xlsx');
+
+    // Печать A4 на #payment при активном поиске Sinikon → все 10 строк
+    await page.getByRole('button', { name: 'Поиск товаров' }).click();
+    await page.getByPlaceholder('Название или артикул').fill('Sinikon');
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(1);
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('tr[data-print-item-id]:visible')).toHaveCount(10);
+    const printHeight = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    expect(printHeight).toBeLessThanOrEqual(2200);
+    await page.emulateMedia({ media: 'screen' });
+
+    // На #paid при поиске Sinikon печать A4 выводит строго 9 строк, Excel тоже качается
+    await page.locator('[data-stage-step="paid"]').click();
+    const [excelPaid] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Скачать Excel/ }).click(),
+    ]);
+    expect(excelPaid.suggestedFilename()).toBe('zayavka-853933-paid.xlsx');
+
+    await page.getByRole('button', { name: 'Поиск товаров' }).click();
+    await page.getByPlaceholder('Название или артикул').fill('Sinikon');
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(1);
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('tr[data-print-item-id]:visible')).toHaveCount(9);
+  });
+
+  test('на мобильном 390×844 PDF виден без прокрутки на #payment и #approval, работают деления и адаптив на 9 ширинах', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    for (const stageHash of ['payment', 'approval'] as const) {
+      await page.goto(`/#${stageHash}`);
+      await page.evaluate(() => document.fonts.ready);
+
+      const amountBox = await page.getByText('131 786 ₽').first().boundingBox();
+      const pdfBox = await page
+        .getByRole('link', { name: /Скачать счёт · PDF/ })
+        .first()
+        .boundingBox();
+      expect(amountBox).not.toBeNull();
+      expect(pdfBox).not.toBeNull();
+      expect((amountBox?.y ?? 9999) + (amountBox?.height ?? 0)).toBeLessThanOrEqual(
+        844,
+      );
+      expect((pdfBox?.y ?? 9999) + (pdfBox?.height ?? 0)).toBeLessThanOrEqual(
+        844,
+      );
+    }
+
+    // Нажатие на деление .marks сразу переключает этап
+    await page.locator('[data-stage-mark="created"]').click();
+    await expect(page).toHaveURL(/#created$/);
+    await expect(
+      page.getByRole('heading', { name: 'Мы приняли вашу заявку' }),
+    ).toBeVisible();
+
+    // Раскрытие выпадающего списка, выбор этапа и автоматическое сворачивание
+    const mobileToggle = page.locator('[data-mobile-state]');
+    await mobileToggle.click();
+    await expect(mobileToggle).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('[data-stage-step="paid"]').click();
+    await expect(page).toHaveURL(/#paid$/);
+    await expect(mobileToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(9);
+
+    // Проверка отсутствия горизонтальной прокрутки на всех 9 контрольных ширинах
+    const widths = [320, 390, 600, 768, 860, 861, 1024, 1366, 1440];
+    await page.goto('/#payment');
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 860 });
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(hasOverflow, `Horizontal overflow detected at ${width}px`).toBe(
+        false,
+      );
+    }
+  });
+
+  test('сохранены функции V1: согласование аналога с фильтром, товар недоступен, 10/10, комментарии и работа без localStorage', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.goto('/?scenario=analog_approval');
+
+    // Оставляем комментарий к позиции № 10 ДО согласования через карточку товара
+    await page.locator('#items button[data-item-id="10"]').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.getByRole('button', { name: 'Комментарий менеджеру' }).click();
+    await dialog
       .getByPlaceholder(/Уточните требования/)
       .fill('Уточните сертификат на усиленный тройник');
-    await row10.getByRole('button', { name: 'Отправить' }).click();
+    await dialog.getByRole('button', { name: 'Отправить' }).click();
+    await expect(
+      dialog.getByText('Уточните сертификат на усиленный тройник'),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
 
-    // 3. Включаем фильтр «На согласовании (1)» и согласуем замену
-    await page.getByRole('button', { name: /На согласовании/ }).click();
-    const itemRows = page.locator('tbody tr[data-item-id]:visible');
-    await expect(itemRows).toHaveCount(1);
+    // Включаем фильтр «На согласовании (1)» и согласуем замену
+    await page.getByRole('button', { name: 'Поиск товаров' }).click();
+    await page.getByRole('button', { name: 'На согласовании (1)' }).click();
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(1);
 
-    await page.getByRole('button', { name: /Согласовать замену/ }).click();
+    await page.getByRole('button', { name: 'Согласовать замену' }).click();
 
-    // Все 10 строк остаются видимыми, пустой экран не появляется
-    await expect(itemRows).toHaveCount(10);
-    await expect(page.getByText(/ничего не найдено/)).toBeHidden();
+    // Фильтр сбрасывается автоматически, все 10 строк видны, 138 266 ₽ и 2 версии с архивным PDF
+    await expect(page.locator('#items button[data-item-id]')).toHaveCount(10);
     await expect(page.getByText('138 266 ₽').first()).toBeVisible();
-    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
-    await expect(page.getByText('Оплата: Счёт не выставлен')).toBeVisible();
+    await expect(page.getByText('+6 480 ₽', { exact: true })).toBeVisible();
+    await expect(page.getByText('Заменён')).toBeVisible();
+    await expect(page.getByText('Актуальный')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: /Архивный PDF DEMO-853933/ }),
+    ).toBeVisible();
 
     // В истории комментарий (до согласования) идёт раньше события согласования
-    await page.getByRole('button', { name: /История обработки заявки/ }).click();
-    const historyItems = await page
+    await page.getByRole('button', { name: 'История заявки' }).click();
+    const historyItems = await dialog
       .getByRole('list', { name: 'Хронология обработки заявки' })
       .locator('li')
       .allInnerTexts();
@@ -116,139 +396,34 @@ test.describe('Кабинет покупателя · Заявка № 853933', 
     );
     expect(commentIndex).toBeGreaterThan(-1);
     expect(approvalIndex).toBeGreaterThan(commentIndex);
-
-    // История версий предложения автоматически раскрывается: № 1 Заменён -> № 2 Актуальный (+6 480 ₽)
-    const revisionsTable = page.locator('aside table');
-    await expect(revisionsTable.getByText('Заменён')).toBeVisible();
-    await expect(revisionsTable.getByText('Актуальный')).toBeVisible();
-    await expect(revisionsTable.getByText('+6 480 ₽')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // Откат и отклонение аналога
     await page.getByRole('button', { name: 'Изменить решение' }).click();
     await page.getByRole('button', { name: 'Отклонить' }).click();
     await expect(page.getByText('131 786 ₽').first()).toBeVisible();
-    await expect(
-      page.getByRole('table').getByText('Подбираем другой вариант'),
-    ).toBeVisible();
-  });
 
-  test('сценарий «Товар недоступен» открывается по URL и поясняет формулировку в PDF', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // Товар недоступен
     await page.goto('/?scenario=item_unavailable');
-
-    await expect(page.getByLabel(/Демо-сценарий/)).toHaveValue('item_unavailable');
     await expect(page.getByText('Нет у поставщиков').first()).toBeVisible();
-    await expect(page.getByText('Исключена из счёта').first()).toBeVisible();
     await expect(
       page.getByText(/зафиксирована формулировка на момент выставления счёта/),
     ).toBeVisible();
-  });
 
-  test('скачивание PDF-счёта и экспорт предложения в Excel работают', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-
-    const [pdfDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('link', { name: /Скачать счёт · PDF/ }).click(),
-    ]);
-    expect(pdfDownload.suggestedFilename()).toBe('invoice-demo.pdf');
-
-    const [excelDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: /Скачать Excel/ }).click(),
-    ]);
-    expect(excelDownload.suggestedFilename()).toBe('zayavka-853933.xlsx');
-  });
-
-  test('при активном поиске печатная версия @media print выводит все 10 позиций', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-
-    const searchInput = page.getByPlaceholder(/Поиск по названию/);
-    await searchInput.fill('Sinikon');
-
-    // На экране видна только 1 найденная строка
-    await expect(page.locator('tbody tr[data-item-id]:visible')).toHaveCount(1);
-
-    // В режиме печати выводятся все 10 строк, совпадая с итогом 131 786 ₽
-    await page.emulateMedia({ media: 'print' });
-    await expect(page.locator('tbody tr[data-item-id]:visible')).toHaveCount(10);
-    await expect(page.getByLabel(/Демо-сценарий/)).toBeHidden();
-
-    const printHeight = await page.evaluate(
-      () => document.documentElement.scrollHeight,
-    );
-    expect(printHeight).toBeLessThanOrEqual(2200);
-  });
-
-  test('на мобильном 390x844 (с веб-шрифтами) и 320px кнопка PDF на первом экране, а длинные ссылки и таблица версий не ломают ширину', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
-    await page.evaluate(() => document.fonts.ready);
-
-    // Кнопка PDF находится выше графика отгрузки и с большим запасом помещается в 844px
-    const amountBox = await page.getByText('131 786 ₽').first().boundingBox();
-    const downloadBox = await page
-      .getByRole('link', { name: /Скачать счёт · PDF/ })
-      .boundingBox();
-    const shippingBox = await page
-      .getByText('График отгрузки по партиям')
-      .boundingBox();
-
-    expect(amountBox).not.toBeNull();
-    expect(downloadBox).not.toBeNull();
-    expect(shippingBox).not.toBeNull();
-    expect((amountBox?.y ?? 9999) + (amountBox?.height ?? 0)).toBeLessThanOrEqual(
-      844,
-    );
-    expect(
-      (downloadBox?.y ?? 9999) + (downloadBox?.height ?? 0),
-    ).toBeLessThanOrEqual(780);
-    expect(downloadBox?.y ?? 9999).toBeLessThan(shippingBox?.y ?? 0);
-
-    // Длинная неразрывная ссылка в комментарии не расширяет страницу ни в карточке, ни в истории
-    const longUrl =
-      'https://supplier.example.com/catalog/pipes/outer-sewage/dn160-110-45-reinforced-specification-sheet-2026-rev42-final.pdf';
-    const mobileCard10 = page.locator('li[data-item-id="10"]');
-    await mobileCard10.getByRole('button', { name: 'Комментарий менеджеру' }).click();
-    await mobileCard10.getByPlaceholder(/Уточните требования/).fill(longUrl);
-    await mobileCard10.getByRole('button', { name: 'Отправить' }).click();
-
-    await page.getByRole('button', { name: /История обработки заявки/ }).click();
-    const overflow390 = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth,
-    );
-    expect(overflow390).toBe(false);
-
-    // Проверка узкого экрана 320px с раскрытой 2-строчной таблицей версий
+    // 10 из 10 (демо) на узком экране 320px без переполнения
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('/?scenario=ready_demo');
-    await page.evaluate(() => document.fonts.ready);
-
+    await expect(page.getByText('137 586 ₽').first()).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: /Скачать счёт · PDF/ }),
+    ).toHaveCount(0);
     const overflow320 = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(overflow320).toBe(false);
-
-    const cardBox = await page.locator('aside[aria-labelledby="invoice-card-heading"]').boundingBox();
-    const tableBox = await page.locator('aside table').boundingBox();
-    expect(cardBox).not.toBeNull();
-    expect(tableBox).not.toBeNull();
-    expect((tableBox?.x ?? 0) + (tableBox?.width ?? 0)).toBeLessThanOrEqual(
-      (cardBox?.x ?? 0) + (cardBox?.width ?? 0) + 1,
-    );
   });
 
-  test('работает при отключённом localStorage (SecurityError) и сбрасывает черновик комментария при смене сценария', async ({
+  test('работает при отключённом localStorage (SecurityError), сбрасывает черновик и переносит длинные ссылки', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -266,32 +441,50 @@ test.describe('Кабинет покупателя · Заявка № 853933', 
       });
     });
 
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/#payment');
 
-    // Приложение открывается без белого экрана и ошибок
-    await expect(page.getByRole('heading', { name: /Заявка №\s*853933/ })).toBeVisible();
-    await expect(page.getByText('131 786 ₽').first()).toBeVisible();
-
-    // Вводим черновик комментария, не отправляем и переключаем сценарий
-    const row10 = page.locator('tbody tr[data-item-id="10"]');
-    await row10.getByRole('button', { name: 'Комментарий менеджеру' }).click();
     await expect(
-      row10.getByText('Только на текущую сессию (localStorage отключён)'),
+      page.getByRole('heading', { name: 'Подобрано 9 из 10 позиций' }),
     ).toBeVisible();
-    await row10.getByPlaceholder(/Уточните требования/).fill('Неотправленный черновик');
 
-    await page.getByLabel(/Демо-сценарий/).selectOption('received');
+    // Открываем карточку № 10, вводим длинную ссылку и проверяем перенос в истории на 390px
+    await page.locator('#items button[data-item-id="10"]').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.getByRole('button', { name: 'Комментарий менеджеру' }).click();
+    await expect(
+      dialog.getByText('Только на текущую сессию (localStorage отключён)'),
+    ).toBeVisible();
 
-    // Форма в новом сценарии закрыта и черновик не перенёсся
-    await expect(row10.getByPlaceholder(/Уточните требования/)).toHaveCount(0);
-    await row10.getByRole('button', { name: 'Комментарий менеджеру' }).click();
-    await expect(row10.getByPlaceholder(/Уточните требования/)).toHaveValue('');
+    const longUrl =
+      'https://supplier.example.com/catalog/pipes/outer-sewage/dn160-110-45-reinforced-specification-sheet-2026-rev42-final.pdf';
+    await dialog.getByPlaceholder(/Уточните требования/).fill(longUrl);
+    await dialog.getByRole('button', { name: 'Отправить' }).click();
+    await expect(dialog.getByText(longUrl)).toBeVisible();
 
-    // Отправка комментария в памяти без localStorage также работает без сбоя
-    await row10.getByPlaceholder(/Уточните требования/).fill('Проверка без хранилища');
-    await row10.getByRole('button', { name: 'Отправить' }).click();
-    await expect(row10.getByText('Проверка без хранилища')).toBeVisible();
+    // Вводим неотправленный черновик и переключаем этап → черновик сброшен
+    await dialog.getByRole('button', { name: 'Комментарий менеджеру' }).click();
+    await dialog
+      .getByPlaceholder(/Уточните требования/)
+      .fill('Неотправленный черновик');
+    await page.keyboard.press('Escape');
+
+    // Проверяем перенос длинной ссылки в истории на 390px
+    await page.locator('[data-mobile-state]').click();
+    await page.getByRole('button', { name: 'История заявки' }).click();
+    await expect(dialog.getByText(longUrl)).toBeVisible();
+    const overflow390 = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow390).toBe(false);
+    await page.keyboard.press('Escape');
+
+    // Переключаем этап на #created и проверяем, что черновик и комментарий изолированы
+    await page.locator('[data-stage-mark="created"]').click();
+    await page.locator('#items button[data-item-id="10"]').click();
+    await expect(dialog.getByText(longUrl)).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Комментарий менеджеру' }).click();
+    await expect(dialog.getByPlaceholder(/Уточните требования/)).toHaveValue('');
 
     expect(pageErrors).toEqual([]);
   });

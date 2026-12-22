@@ -28,26 +28,35 @@ export function getCellValue(cell: Cell | undefined): CellObject['value'] {
   return cell ?? undefined;
 }
 
-function getItemExcelStatus(item: OrderItem): string {
+function getItemExcelStatus(item: OrderItem, scenario: OrderScenario): string {
+  if (scenario.deliveryPhase === 'in_transit') {
+    return 'В пути';
+  }
+  if (scenario.deliveryPhase === 'delivered') {
+    return 'Доставлено';
+  }
   if (isMatchedItem(item)) {
+    if (scenario.deliveryPhase === 'preparing') {
+      return 'Оплачена';
+    }
     return item.approvedAnalogNote ? 'Аналог согласован' : 'Подобран';
   }
   if (isAnalogApprovalItem(item)) {
-    return 'Требует согласования';
+    return 'На согласовании';
   }
   if (isUnavailableItem(item)) {
     return 'Нет у поставщиков';
   }
   if (item.pendingMode === 'analog_rejected') {
-    return 'Замена отклонена · подбор';
+    return 'Подбираем другой вариант';
   }
   if (item.pendingMode === 'queued') {
-    return 'Принята в заявку';
+    return 'В заявке';
   }
   if (item.pendingMode === 'searching') {
-    return 'Идёт подбор';
+    return 'В работе';
   }
-  return 'Ожидает подбора';
+  return 'На подборе';
 }
 
 export function buildExcelFilename(scenario: OrderScenario): string {
@@ -57,16 +66,24 @@ export function buildExcelFilename(scenario: OrderScenario): string {
 
 /**
  * Формирует табличные строки для выгрузки предложения в Excel (.xlsx).
+ * Использует полный состав текущего этапа (10 строк на этапах 0–3 и доп. демо,
+ * 9 оплаченных строк на этапах 4–6) независимо от активного поиска.
  * Цены и суммы записываются числами (в рублях), для неоценённых строк — текст статуса, не 0.
  */
 export function buildExcelSheetData(scenario: OrderScenario): Row[] {
-  const { orderNumber, payer, summary, items, headline, vatNote } = scenario;
+  const { orderNumber, payer, summary, items, headline, vatNote, deliveryPhase } =
+    scenario;
 
   const headerStyle = {
     fontWeight: 'bold' as const,
-    backgroundColor: '#E2E8F0',
-    textColor: '#0F172A',
+    backgroundColor: '#EAF6F3',
+    textColor: '#112F34',
   };
+
+  const lastColumnHeader =
+    deliveryPhase === 'in_transit' || deliveryPhase === 'delivered'
+      ? 'Доставка / отгрузка'
+      : 'Срок отгрузки';
 
   const rows: Row[] = [
     [
@@ -85,7 +102,7 @@ export function buildExcelSheetData(scenario: OrderScenario): Row[] {
     [
       {
         value: `Учебный документ. ${vatNote} Не предназначен для реальных платежей.`,
-        textColor: '#64748B',
+        textColor: '#52686D',
         columnSpan: 10,
       },
     ],
@@ -100,19 +117,26 @@ export function buildExcelSheetData(scenario: OrderScenario): Row[] {
       { value: 'Ед.', ...headerStyle },
       { value: 'Цена, ₽', ...headerStyle, align: 'right' },
       { value: 'Сумма, ₽', ...headerStyle, align: 'right' },
-      { value: 'Срок отгрузки', ...headerStyle },
+      { value: lastColumnHeader, ...headerStyle },
     ],
   ];
 
   for (const item of items) {
     if (isMatchedItem(item)) {
       const lineTotal = calculateLineTotalKopecks(item);
+      const deliveryCell =
+        deliveryPhase === 'in_transit'
+          ? `В пути (${formatShippingEta(item.shippingEta)})`
+          : deliveryPhase === 'delivered'
+            ? `Доставлено (${formatShippingEta(item.shippingEta)})`
+            : formatShippingEta(item.shippingEta);
+
       rows.push([
         { value: item.id, type: Number, align: 'center' },
         { value: item.clientName, wrap: true },
         { value: item.supplierName, wrap: true },
         { value: item.supplierSku },
-        { value: getItemExcelStatus(item) },
+        { value: getItemExcelStatus(item, scenario) },
         { value: item.quantity, type: Number, align: 'right' },
         { value: item.unit },
         {
@@ -127,7 +151,7 @@ export function buildExcelSheetData(scenario: OrderScenario): Row[] {
           format: '#,##0.00',
           align: 'right',
         },
-        { value: formatShippingEta(item.shippingEta), wrap: true },
+        { value: deliveryCell, wrap: true },
       ]);
     } else if (isAnalogApprovalItem(item)) {
       rows.push([
@@ -135,38 +159,48 @@ export function buildExcelSheetData(scenario: OrderScenario): Row[] {
         { value: item.clientName, wrap: true },
         { value: `Аналог на согласовании: ${item.supplierName}`, wrap: true },
         { value: item.supplierSku },
-        { value: getItemExcelStatus(item), textColor: '#92400E' },
+        { value: getItemExcelStatus(item, scenario), textColor: '#006D65' },
         { value: item.quantity, type: Number, align: 'right' },
         { value: item.unit },
-        { value: 'На согласовании', align: 'right', textColor: '#92400E' },
-        { value: 'Не входит в итог', align: 'right', textColor: '#92400E' },
+        { value: 'На согласовании', align: 'right', textColor: '#006D65' },
+        { value: 'Вне счёта', align: 'right', textColor: '#006D65' },
         { value: formatShippingEta(item.shippingEta), wrap: true },
       ]);
     } else if (isUnavailableItem(item)) {
       rows.push([
         { value: item.id, type: Number, align: 'center' },
         { value: item.clientName, wrap: true },
-        { value: item.unavailableReason, wrap: true, textColor: '#64748B' },
+        { value: item.unavailableReason, wrap: true, textColor: '#52686D' },
         { value: '—' },
-        { value: getItemExcelStatus(item), textColor: '#9F1239' },
+        { value: getItemExcelStatus(item, scenario), textColor: '#52686D' },
         { value: item.quantity, type: Number, align: 'right' },
         { value: item.unit },
-        { value: '—', align: 'right', textColor: '#64748B' },
-        { value: 'Исключена', align: 'right', textColor: '#64748B' },
-        { value: 'Нет отгрузки', textColor: '#64748B' },
+        { value: '—', align: 'right', textColor: '#52686D' },
+        { value: 'Исключена', align: 'right', textColor: '#52686D' },
+        { value: 'Нет отгрузки', textColor: '#52686D' },
       ]);
     } else {
+      const isEarlyStage = !scenario.showPrices;
       rows.push([
         { value: item.id, type: Number, align: 'center' },
         { value: item.clientName, wrap: true },
-        { value: 'Ожидает подбора поставщика', textColor: '#92400E' },
+        {
+          value: isEarlyStage
+            ? 'Предложение готовится'
+            : 'Ожидает подбора поставщика',
+          textColor: '#52686D',
+        },
         { value: '—' },
-        { value: getItemExcelStatus(item), textColor: '#92400E' },
+        { value: getItemExcelStatus(item, scenario), textColor: '#006D65' },
         { value: item.quantity, type: Number, align: 'right' },
         { value: item.unit },
-        { value: 'Уточняется', align: 'right', textColor: '#64748B' },
-        { value: 'Не входит в сумму', align: 'right', textColor: '#92400E' },
-        { value: 'После подбора', textColor: '#64748B' },
+        { value: 'Уточняется', align: 'right', textColor: '#52686D' },
+        {
+          value: isEarlyStage ? '—' : 'Вне счёта',
+          align: 'right',
+          textColor: '#006D65',
+        },
+        { value: 'После подбора', textColor: '#52686D' },
       ]);
     }
   }
@@ -176,7 +210,7 @@ export function buildExcelSheetData(scenario: OrderScenario): Row[] {
   if (summary.matchedCount > 0) {
     const totalLabel =
       summary.pendingCount > 0 || summary.needsApprovalCount > 0
-        ? `Предварительный итог по ${summary.matchedCount} из ${summary.totalCount} позиций:`
+        ? `Итого по ${summary.matchedCount} из ${summary.totalCount} позиций в счёте:`
         : `Итого по ${summary.matchedCount} позициям:`;
 
     rows.push([
@@ -198,15 +232,15 @@ export function buildExcelSheetData(scenario: OrderScenario): Row[] {
       {
         value:
           summary.pendingCount > 0 || summary.needsApprovalCount > 0
-            ? 'Сумма может измениться'
+            ? 'Позиция № 10 вне счёта'
             : 'Итоговая сумма',
-        textColor: '#64748B',
+        textColor: '#52686D',
       },
     ]);
   } else {
     rows.push([
       {
-        value: 'Стоимость пока неизвестна — позиции находятся в обработке',
+        value: 'Счёт появится на этапе согласования.',
         fontWeight: 'bold',
         columnSpan: 10,
       },

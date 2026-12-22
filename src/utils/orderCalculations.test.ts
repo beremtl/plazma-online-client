@@ -3,6 +3,7 @@ import { RAW_ORDER } from '../data/scenarios';
 import {
   calculateLineTotalKopecks,
   calculateOrderSummary,
+  formatCompactShippingEta,
   isMatchedItem,
   validateRawOrderData,
 } from './orderCalculations';
@@ -79,20 +80,27 @@ describe('orderCalculations and raw order.json integrity', () => {
     expect(summary.shippingEtaGroups).toEqual([]);
   });
 
-  it('groups shipping ETAs across matched items accurately', () => {
+  it('groups shipping ETAs across matched items with exact batch sums (65 844 ₽ and 65 942 ₽)', () => {
     const summary = calculateOrderSummary(RAW_ORDER.items);
     expect(summary.shippingEtaGroups).toEqual([
       {
         eta: '2-3 рабочих дня после оплаты',
+        shortEta: '2–3 раб. дня',
         itemCount: 7,
+        itemIds: [1, 2, 3, 4, 5, 6, 7],
+        totalKopecks: 6584400,
         isExtended: false,
       },
       {
         eta: '5-7 рабочих дней после оплаты',
+        shortEta: '5–7 раб. дней',
         itemCount: 2,
+        itemIds: [8, 9],
+        totalKopecks: 6594200,
         isExtended: true,
       },
     ]);
+    expect(6584400 + 6594200).toBe(13178600);
   });
 });
 
@@ -120,12 +128,18 @@ describe('format helpers', () => {
     expect(formatPositionCountGenitive(21)).toBe('21 позиции');
   });
 
-  it('formats shipping ETA ranges with en-dash', () => {
+  it('formats shipping ETA ranges with en-dash and compact row labels', () => {
     expect(formatShippingEta('2-3 рабочих дня после оплаты')).toBe(
       '2–3 рабочих дня после оплаты',
     );
     expect(formatShippingEta('5-7 рабочих дней после оплаты')).toBe(
       '5–7 рабочих дней после оплаты',
+    );
+    expect(formatCompactShippingEta('2-3 рабочих дня после оплаты')).toBe(
+      '2–3 раб. дня',
+    );
+    expect(formatCompactShippingEta('5-7 рабочих дней после оплаты')).toBe(
+      '5–7 раб. дней',
     );
   });
 
@@ -137,7 +151,7 @@ describe('format helpers', () => {
       './materials/invoice-demo.pdf',
     );
     expect(
-      resolvePublicAssetUrl('/materials/invoice-demo.pdf', '/plazma-buyer-cabinet/'),
-    ).toBe('/plazma-buyer-cabinet/materials/invoice-demo.pdf');
+      resolvePublicAssetUrl('/materials/invoice-demo.pdf', '/plazma-online-client/'),
+    ).toBe('/plazma-online-client/materials/invoice-demo.pdf');
   });
 });

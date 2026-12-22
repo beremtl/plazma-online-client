@@ -1,263 +1,148 @@
-import { useId, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Circle,
-  CircleDot,
-  Clock3,
-  History,
-  Sparkles,
-} from 'lucide-react';
-import type { OrderScenario } from '../types/order';
-import { PROCESSING_STAGES } from '../data/scenarios';
+import type { RefObject } from 'react';
+import type { CoreStageId, ExtraDemoId, OrderScenario } from '../types/order';
+import { CORE_STAGES } from '../data/scenarios';
+import { DemoSwitcher } from './DemoSwitcher';
+import { Icon } from './items/Icons';
 import styles from './OrderProgressCard.module.css';
 
 interface OrderProgressCardProps {
   scenario: OrderScenario;
-  onJumpToItem: (itemId: number) => void;
+  mobileExpanded: boolean;
+  onToggleMobileSteps: () => void;
+  onSelectCoreStage: (stageId: CoreStageId, fromMobileMark: boolean) => void;
+  onSelectExtraDemo: (demoId: ExtraDemoId) => void;
+  onOpenHistory: () => void;
+  asideRef: RefObject<HTMLElement | null>;
 }
 
 export function OrderProgressCard({
   scenario,
-  onJumpToItem,
+  mobileExpanded,
+  onToggleMobileSteps,
+  onSelectCoreStage,
+  onSelectExtraDemo,
+  onOpenHistory,
+  asideRef,
 }: OrderProgressCardProps) {
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const historyPanelId = useId();
-  const { summary, history, focusItemId, focusItemLabel } = scenario;
+  const activeCoreIndex = scenario.coreStageIndex;
+  const visualIndex = scenario.contextStageIndex;
 
-  const currentStageIndex = PROCESSING_STAGES.findIndex(
-    (step) => step.id === scenario.stage,
-  );
+  const getStepState = (index: number): 'past' | 'present' | 'future' => {
+    if (activeCoreIndex === null) {
+      return index < visualIndex ? 'past' : 'future';
+    }
+    if (index === activeCoreIndex) {
+      return 'present';
+    }
+    return index < activeCoreIndex ? 'past' : 'future';
+  };
 
-  const matchedShare =
-    summary.totalCount > 0
-      ? (summary.matchedCount / summary.totalCount) * 100
-      : 0;
-  const approvalShare =
-    summary.totalCount > 0
-      ? (summary.needsApprovalCount / summary.totalCount) * 100
-      : 0;
-  const unavailableShare =
-    summary.totalCount > 0
-      ? (summary.unavailableCount / summary.totalCount) * 100
-      : 0;
+  const mobileToggleAriaLabel =
+    activeCoreIndex !== null
+      ? `${scenario.stageLabel}, этап ${activeCoreIndex + 1} из ${CORE_STAGES.length}. Выбрать этап демо`
+      : `${scenario.stageLabel}, доп. сценарий. Выбрать этап демо`;
 
   return (
-    <section
-      className={styles.card}
-      aria-labelledby="order-processing-heading"
+    <aside
+      ref={asideRef}
+      className={`${styles.aside} no-print`}
+      aria-label="Ход заявки"
     >
-      <div className={styles.topRow}>
-        <span className={styles.sectionEyebrow}>Обработка заявки</span>
-
-        <div className={styles.badgeGroup}>
-          {scenario.isDemoVariant && (
-            <span className={`${styles.demoTag} no-print`}>
-              <Sparkles size={12} aria-hidden="true" />
-              Демо-состояние
-            </span>
-          )}
-          <span
-            className={`${styles.actionBadge} ${
-              scenario.actionRequired
-                ? styles.actionBadgeAttention
-                : styles.actionBadgeCalm
-            }`}
-          >
-            {scenario.actionRequired ? (
-              <Clock3 size={13} aria-hidden="true" />
-            ) : (
-              <CheckCircle2 size={13} aria-hidden="true" />
-            )}
-            {scenario.actionBadgeLabel}
-          </span>
-        </div>
-      </div>
-
-      <h2 id="order-processing-heading" className={styles.headline}>
-        {scenario.headline}
-      </h2>
-
-      <div className={styles.detailRow}>
-        <p className={styles.statusDetail}>{scenario.statusDetail}</p>
-        {focusItemId !== null && focusItemLabel && (
+      <div className={styles.sticky}>
+        <div className={styles.topRow}>
+          <div className={styles.orderId}>Заявка № {scenario.orderNumber}</div>
           <button
             type="button"
-            className={`${styles.jumpLink} no-print`}
-            onClick={() => onJumpToItem(focusItemId)}
+            className={styles.mobileState}
+            aria-expanded={mobileExpanded}
+            aria-controls="steps"
+            aria-label={mobileToggleAriaLabel}
+            data-mobile-state="true"
+            onClick={onToggleMobileSteps}
           >
-            <span>{focusItemLabel}</span>
-            <ArrowDown size={13} aria-hidden="true" />
+            <span>{scenario.stageLabel}</span>
+            <Icon name="down" className={styles.mobileChevron} />
           </button>
-        )}
-      </div>
-
-      <div
-        className={styles.progressBlock}
-        aria-label={`Прогресс подбора товаров: ${summary.matchedPercent}%`}
-      >
-        <div className={styles.progressMeta}>
-          <span className={styles.progressCaption}>
-            Подобрано{' '}
-            <strong className="tabular-nums">
-              {summary.matchedCount} из {summary.totalCount}
-            </strong>
-            {summary.needsApprovalCount > 0 && ' · 1 на согласовании'}
-            {summary.unavailableCount > 0 && ' · 1 нет в наличии'}
-          </span>
-          <span className={`${styles.progressPercent} tabular-nums`}>
-            {summary.matchedPercent}%
-          </span>
         </div>
+
         <div
-          className={styles.progressTrack}
-          role="progressbar"
-          aria-valuenow={summary.matchedPercent}
-          aria-valuemin={0}
-          aria-valuemax={100}
+          className={styles.marks}
+          role="group"
+          aria-label="Быстрый переход между этапами"
+          data-marks="true"
         >
-          {matchedShare > 0 && (
-            <div
-              className={`${styles.progressFillMatched} ${
-                summary.matchedCount === summary.totalCount
-                  ? styles.progressFillComplete
-                  : ''
-              }`}
-              style={{ width: `${matchedShare}%` }}
-            />
-          )}
-          {approvalShare > 0 && (
-            <div
-              className={styles.progressFillApproval}
-              style={{ width: `${approvalShare}%` }}
-            />
-          )}
-          {unavailableShare > 0 && (
-            <div
-              className={styles.progressFillUnavailable}
-              style={{ width: `${unavailableShare}%` }}
-            />
-          )}
-        </div>
-      </div>
-
-      <div className={styles.stepperWrap}>
-        <p className={styles.stepperLabel}>Этапы обработки</p>
-        <ol className={styles.stepper} aria-label="Этапы обработки заявки">
-          {PROCESSING_STAGES.map((stage, index) => {
-            const isCompleted = index < currentStageIndex;
-            const isCurrent = index === currentStageIndex;
-            const stateLabel = isCompleted
-              ? 'Пройден'
-              : isCurrent
-                ? 'Текущий этап'
-                : 'Далее';
-
+          {CORE_STAGES.map((stageDef) => {
+            const state = getStepState(stageDef.index);
+            const isCurrent = activeCoreIndex === stageDef.index;
             return (
-              <li
-                key={stage.id}
+              <button
+                key={stageDef.id}
+                type="button"
+                className={`${styles.markBtn} ${state === 'past' ? styles.markPast : ''} ${state === 'present' ? styles.markPresent : ''}`}
+                title={stageDef.label}
+                aria-label={`Этап ${stageDef.index + 1} из ${CORE_STAGES.length}. ${stageDef.label}`}
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`${styles.step} ${
-                  isCompleted
-                    ? styles.stepCompleted
-                    : isCurrent
-                      ? styles.stepCurrent
-                      : styles.stepUpcoming
-                }`}
-              >
-                <div className={styles.stepTop}>
-                  <span className={styles.stepIcon} aria-hidden="true">
-                    {isCompleted ? (
-                      <Check size={14} strokeWidth={2.5} />
-                    ) : isCurrent ? (
-                      <CircleDot size={15} strokeWidth={2.25} />
-                    ) : (
-                      <Circle size={14} strokeWidth={2} />
-                    )}
-                  </span>
-                  <span className={styles.stepState}>{stateLabel}</span>
-                </div>
-                <span className={styles.stepTitle}>{stage.label}</span>
-                <span className={styles.stepDesc}>{stage.description}</span>
-              </li>
+                data-stage-mark={stageDef.id}
+                onClick={() => onSelectCoreStage(stageDef.id, true)}
+              />
             );
           })}
-        </ol>
-      </div>
-
-      <div className={styles.guidanceBox}>
-        <div className={styles.guidanceItem}>
-          <span className={styles.guidanceTitle}>Что делать сейчас</span>
-          <p className={styles.guidanceText}>{scenario.buyerGuidance}</p>
         </div>
-        <div className={styles.nextStepRow}>
-          <ArrowRight size={15} className={styles.nextStepIcon} aria-hidden="true" />
-          <span>
-            <strong>Что дальше:</strong> {scenario.nextStepText}
-          </span>
-        </div>
-      </div>
 
-      <div className={styles.historyBlock}>
-        <button
-          type="button"
-          className={`${styles.historyToggle} no-print`}
-          aria-expanded={isHistoryOpen}
-          aria-controls={historyPanelId}
-          onClick={() => setIsHistoryOpen((prev) => !prev)}
+        <div
+          id="steps"
+          className={`${styles.steps} ${mobileExpanded ? styles.expanded : ''}`}
         >
-          <span className={styles.historyToggleLeft}>
-            <History size={15} aria-hidden="true" />
-            <span>История обработки заявки</span>
-            <span className={`${styles.historyCount} tabular-nums`}>
-              {history.length}
-            </span>
-          </span>
-          <ChevronDown
-            size={15}
-            className={`${styles.chevron} ${
-              isHistoryOpen ? styles.chevronOpen : ''
-            }`}
-            aria-hidden="true"
-          />
-        </button>
-
-        {isHistoryOpen && (
-          <ol
-            id={historyPanelId}
-            className={styles.historyList}
-            aria-label="Хронология обработки заявки"
-          >
-            {history.map((event) => (
-              <li key={event.id} className={styles.historyItem}>
-                <span
-                  className={`${styles.historyDot} ${
-                    event.tone === 'success'
-                      ? styles.dotSuccess
-                      : event.tone === 'warning'
-                        ? styles.dotWarning
-                        : event.tone === 'info'
-                          ? styles.dotInfo
-                          : styles.dotNeutral
-                  }`}
-                  aria-hidden="true"
-                />
-                <div className={styles.historyBody}>
-                  <div className={styles.historyMeta}>
-                    <span className={styles.historyTime}>{event.timestamp}</span>
-                    <span className={styles.historyActor}>{event.actor}</span>
-                  </div>
-                  <p className={styles.historyTitle}>{event.title}</p>
-                  <p className={styles.historyDetail}>{event.detail}</p>
-                </div>
-              </li>
-            ))}
+          <ol className={styles.rail} aria-label="Этапы заявки" data-rail="true">
+            {CORE_STAGES.map((stageDef) => {
+              const state = getStepState(stageDef.index);
+              const isCurrent = activeCoreIndex === stageDef.index;
+              return (
+                <li
+                  key={stageDef.id}
+                  className={`${styles.railItem} ${state === 'past' ? styles.past : ''} ${state === 'present' ? styles.present : ''}`}
+                >
+                  <button
+                    type="button"
+                    className={styles.step}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    data-stage-step={stageDef.id}
+                    onClick={() => onSelectCoreStage(stageDef.id, false)}
+                  >
+                    <i className={styles.dot} aria-hidden="true">
+                      {state === 'past' && (
+                        <Icon
+                          name="check"
+                          className={styles.checkIcon}
+                          strokeWidth={2.6}
+                        />
+                      )}
+                    </i>
+                    <span className={styles.stepLabel}>{stageDef.label}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
-        )}
+
+          <p className={styles.help}>В демо можно выбрать любой этап</p>
+
+          <button
+            type="button"
+            className={styles.historyBtn}
+            aria-haspopup="dialog"
+            onClick={onOpenHistory}
+          >
+            <Icon name="clock" className={styles.auxIcon} />
+            <span>История заявки</span>
+          </button>
+
+          <DemoSwitcher
+            activeScenarioId={scenario.id}
+            onSelectExtraDemo={onSelectExtraDemo}
+          />
+        </div>
       </div>
-    </section>
+    </aside>
   );
 }

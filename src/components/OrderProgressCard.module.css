@@ -1,546 +1,287 @@
-.card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  padding: 20px 22px;
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.aside {
+  padding-right: 33px;
+  border-right: 1px solid var(--line);
+}
+
+.sticky {
+  position: sticky;
+  top: 26px;
 }
 
 .topRow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-}
-
-.sectionEyebrow {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-
-.badgeGroup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.demoTag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: var(--radius-pill);
-  background: var(--neutral-bg);
-  border: 1px solid var(--neutral-border);
-  color: var(--neutral-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.actionBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  font-size: 12.5px;
-  font-weight: 600;
-  border: 1px solid transparent;
-}
-
-.actionBadgeAttention {
-  background: var(--info-bg);
-  border-color: var(--info-border);
-  color: var(--info-text);
-}
-
-.actionBadgeCalm {
-  background: var(--success-bg);
-  border-color: var(--success-border);
-  color: var(--success-text);
-}
-
-.headline {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
-}
-
-.detailRow {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.statusDetail {
-  font-size: 14.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.jumpLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-primary);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.jumpLink:hover {
-  background: #dbeafe;
-  border-color: var(--accent-primary);
-}
-
-/* Progress bar */
-.progressBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.progressMeta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.progressCaption {
-  color: var(--text-secondary);
-}
-
-.progressPercent {
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.progressTrack {
-  height: 7px;
-  width: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--bg-muted);
-  overflow: hidden;
-  display: flex;
-}
-
-.progressFillMatched {
-  background: var(--accent-primary);
-  height: 100%;
-  transition: width 220ms ease;
-}
-
-.progressFillComplete {
-  background: #059669;
-}
-
-.progressFillApproval {
-  background: #d97706;
-  height: 100%;
-  transition: width 220ms ease;
-}
-
-.progressFillUnavailable {
-  background: #94a3b8;
-  height: 100%;
-  transition: width 220ms ease;
-}
-
-/* Stepper */
-.stepperWrap {
-  margin-top: 2px;
-}
-
-.stepperLabel {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 9px;
-}
-
-.stepper {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+
+.orderId {
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: -0.35px;
+}
+
+.mobileState,
+.marks {
+  display: none;
+}
+
+.rail {
+  padding: 0;
+  list-style: none;
+  margin: 23px 0 19px;
+}
+
+.railItem {
+  position: relative;
+}
+
+.railItem:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: calc(50% + 13px);
+  width: 2px;
+  height: calc(100% - 26px);
+  background: var(--rail-line);
+}
+
+.railItem.past::before {
+  background: var(--rail-past-line);
 }
 
 .step {
-  padding: 11px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
-  background: var(--bg-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.stepCompleted {
-  background: var(--success-bg);
-  border-color: var(--success-border);
-}
-
-.stepCurrent {
-  background: var(--accent-soft);
-  border-color: var(--accent-primary);
-  box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.14);
-}
-
-.stepUpcoming {
-  background: var(--bg-subtle);
-  border-color: var(--border-default);
-}
-
-.stepTop {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.stepIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.stepCompleted .stepIcon {
-  color: var(--success-text);
-}
-
-.stepCurrent .stepIcon {
-  color: var(--accent-primary);
-}
-
-.stepUpcoming .stepIcon {
-  color: var(--text-muted);
-}
-
-.stepState {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.stepCompleted .stepState {
-  color: var(--success-text);
-}
-
-.stepCurrent .stepState {
-  color: var(--accent-primary);
-}
-
-.stepUpcoming .stepState {
-  color: var(--text-muted);
-}
-
-.stepTitle {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--text-primary);
-  overflow-wrap: break-word;
-}
-
-.stepUpcoming .stepTitle {
-  color: var(--text-secondary);
-}
-
-.stepDesc {
-  font-size: 12px;
-  line-height: 1.38;
-  color: var(--text-muted);
-  overflow-wrap: break-word;
-}
-
-.stepCurrent .stepDesc {
-  color: var(--text-secondary);
-}
-
-.guidanceBox {
-  margin-top: 2px;
-  padding: 13px 15px;
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-default);
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.guidanceItem {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.guidanceTitle {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.guidanceText {
-  font-size: 14px;
-  line-height: 1.48;
-  color: var(--text-secondary);
-}
-
-.nextStepRow {
-  padding-top: 9px;
-  border-top: 1px solid var(--border-default);
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--text-secondary);
-}
-
-.nextStepIcon {
-  color: var(--accent-primary);
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-/* Collapsible History Timeline */
-.historyBlock {
-  padding-top: 4px;
-  border-top: 1px solid var(--border-default);
-}
-
-.historyToggle {
   width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 4px;
+  min-height: 57px;
+  gap: 16px;
+  text-align: left;
+  color: var(--muted);
+  padding: 4px;
+}
+
+.dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 100%;
+  border: 2px solid var(--rail-future-ring);
+  font-style: normal;
+}
+
+.step:hover .stepLabel {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.checkIcon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.past .dot {
+  color: var(--teal);
+  background: var(--rail-past-bg);
   border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: color 140ms ease, background-color 140ms ease;
 }
 
-.historyToggle:hover {
-  color: var(--text-primary);
-  background: var(--bg-subtle);
+.present .step {
+  color: var(--teal);
+  font-weight: 800;
 }
 
-.historyToggleLeft {
+.present .dot {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 4px var(--pale);
+}
+
+.present .dot::before {
+  content: '';
+  background: var(--teal);
+  width: 12px;
+  height: 12px;
+  border-radius: 100%;
+}
+
+.help {
+  margin: 0 0 22px 4px;
+  max-width: 185px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.historyBtn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-}
-
-.historyCount {
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-muted);
-  color: var(--text-secondary);
-  font-size: 11.5px;
+  min-height: 34px;
+  font-size: 14px;
   font-weight: 600;
+  color: var(--muted);
+  text-align: left;
 }
 
-.chevron {
-  color: var(--text-muted);
-  transition: transform 150ms ease;
+.historyBtn:hover {
+  color: var(--teal);
 }
 
-.chevronOpen {
-  transform: rotate(180deg);
-}
-
-.historyList {
-  list-style: none;
-  padding: 10px 4px 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.historyItem {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.historyItem:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 14px;
-  bottom: -14px;
-  width: 1.5px;
-  background: var(--border-default);
-}
-
-.historyDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-top: 5px;
+.auxIcon {
+  display: block;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
-  position: relative;
-  z-index: 1;
 }
 
-.dotNeutral {
-  background: #94a3b8;
-}
-
-.dotInfo {
-  background: var(--accent-primary);
-}
-
-.dotSuccess {
-  background: #059669;
-}
-
-.dotWarning {
-  background: #d97706;
-}
-
-.historyBody {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.historyMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  font-size: 11.5px;
-}
-
-.historyTime {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.historyActor {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--bg-muted);
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.historyTitle {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.historyDetail {
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-@media (max-width: 1160px) {
-  .stepper {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .card {
-    padding: 16px;
+@media (min-width: 861px) and (max-width: 1070px) {
+  .aside {
+    padding-right: 14px;
   }
 
-  .headline {
-    font-size: 18px;
-  }
-
-  .stepper {
-    gap: 8px;
-  }
-}
-
-@media (max-width: 480px) {
   .step {
-    padding: 10px 11px;
-  }
-
-  .stepDesc {
-    display: none;
+    gap: 10px;
+    font-size: 15px;
   }
 }
 
-@media print {
-  .card {
-    padding: 10px 12px;
+@media (max-width: 860px) {
+  .aside {
+    border: none;
+    padding: 0 0 24px;
+    margin: 0;
+  }
+
+  .sticky {
+    position: static;
+  }
+
+  .orderId {
+    white-space: nowrap;
+  }
+
+  .mobileState {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: right;
+    line-height: 1.2;
+    color: var(--teal);
+    font-size: 14px;
     gap: 6px;
-    border-radius: 4px;
+    font-weight: 700;
+    min-height: 38px;
   }
 
-  .headline {
-    font-size: 13px;
+  .mobileChevron {
+    display: block;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
   }
 
-  .statusDetail,
-  .guidanceText,
-  .nextStepRow {
-    font-size: 10px;
+  .mobileState[aria-expanded='true'] .mobileChevron {
+    transform: rotate(180deg);
   }
 
-  .stepper {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 5px;
+  .marks {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 0 -2.5px -15px;
+  }
+
+  .markBtn {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    padding: 0 2.5px;
+    touch-action: manipulation;
+    border-radius: 6px;
+  }
+
+  .markBtn::before {
+    content: '';
+    display: block;
+    background: var(--mark-future);
+    height: 4px;
+    border-radius: 5px;
+  }
+
+  .markPast::before {
+    background: var(--mark-past);
+  }
+
+  .markPresent::before {
+    background: var(--teal);
+  }
+
+  .markBtn:focus-visible::before,
+  .markBtn:active::before {
+    background: var(--teal);
+    height: 7px;
+  }
+
+  @media (hover: hover) {
+    .markBtn:hover::before {
+      background: var(--teal);
+      height: 6px;
+    }
+  }
+
+  .steps {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 14px;
+  }
+
+  .steps:not(.expanded) {
+    display: none;
+  }
+
+  .steps.expanded {
+    padding-top: 15px;
+  }
+
+  .rail {
+    margin: 12px 0;
   }
 
   .step {
-    padding: 5px 6px;
-    gap: 2px;
+    min-height: 44px;
+    font-size: 15px;
   }
 
-  .stepDesc {
-    display: none;
+  .help {
+    margin-bottom: 8px;
+    max-width: unset;
+  }
+}
+
+@media (max-width: 600px) {
+  .orderId {
+    font-size: 15px;
   }
 
-  .stepTitle {
-    font-size: 10px;
+  .mobileState {
+    font-size: 14px;
   }
 
-  .guidanceBox {
-    padding: 6px 8px;
-    gap: 4px;
+  .aside {
+    padding-bottom: 22px;
+  }
+}
+
+@media (max-width: 360px) {
+  .orderId {
+    font-size: 14px;
   }
 
-  .historyBlock {
-    display: none;
+  .mobileState {
+    font-size: 13px;
   }
 }

@@ -1,130 +1,90 @@
 .page {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  background: #ffffff;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 255px minmax(0, 1fr);
+  padding: 46px 0 70px;
 }
 
 .main {
-  flex: 1;
-  padding: 20px 20px 44px;
-}
-
-.container {
-  max-width: var(--container-max);
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.overviewGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
-  grid-template-areas: 'progress invoice';
-  gap: 20px;
-  align-items: start;
-}
-
-.progressSlot {
-  grid-area: progress;
+  padding-left: clamp(35px, 5vw, 72px);
   min-width: 0;
-}
-
-.invoiceSlot {
-  grid-area: invoice;
-  min-width: 0;
-}
-
-.footer {
-  border-top: 1px solid var(--border-default);
-  background: var(--bg-surface);
-}
-
-.footerInner {
-  max-width: var(--container-max);
-  margin: 0 auto;
-  padding: 16px 20px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
-@media (max-width: 960px) {
-  .overviewGrid {
-    grid-template-columns: 1fr;
-    /* На планшетах и телефонах сумма, статус оплаты и скачивание счёта идут первыми */
-    grid-template-areas:
-      'invoice'
-      'progress';
-    gap: 16px;
-  }
-}
-
-@media (max-width: 640px) {
-  .main {
-    padding: 14px 14px 32px;
-  }
-
-  .container {
-    gap: 14px;
-  }
-
-  .footerInner {
-    padding: 14px;
-  }
 }
 
 .errorPage {
   min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   padding: 24px;
+  background: #ffffff;
 }
 
 .errorCard {
-  max-width: 460px;
-  padding: 24px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  border: 1px solid var(--unavailable-border);
-  box-shadow: var(--shadow-card-elevated);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  color: var(--text-primary);
+  max-width: 480px;
+  padding: 28px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+  display: grid;
+  gap: 12px;
 }
 
 .errorCard h1 {
-  font-size: 19px;
+  font-size: 22px;
+  letter-spacing: -0.4px;
 }
 
 .errorCard p {
-  font-size: 14px;
-  color: var(--text-secondary);
+  color: var(--muted);
 }
 
 .errorDetail {
   font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--unavailable-text);
-  background: var(--unavailable-bg);
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  font-size: 13px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 861px) and (max-width: 1070px) {
+  .layout {
+    grid-template-columns: 214px minmax(0, 1fr);
+  }
+
+  .main {
+    padding-left: 30px;
+  }
+}
+
+@media (max-width: 860px) {
+  .layout {
+    display: block;
+    padding: 24px 0 45px;
+  }
+
+  .main {
+    padding: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .layout {
+    padding-top: 12px;
+  }
 }
 
 @media print {
-  .main {
-    padding: 12px 0;
+  .layout {
+    display: block;
+    padding: 0;
   }
 
-  .overviewGrid {
-    grid-template-columns: 1.4fr 1fr;
-    grid-template-areas: 'progress invoice';
-    gap: 14px;
+  .main {
+    padding: 0;
   }
 }

@@ -1,420 +1,275 @@
-import { useEffect, useId, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowDown,
-  CalendarClock,
-  CheckCircle2,
-  ChevronDown,
-  Clock3,
-  Download,
-  ExternalLink,
-  FileText,
-  Info,
-  Layers,
-  MinusCircle,
-  RotateCcw,
-  Truck,
-} from 'lucide-react';
-import type { OrderScenario, PaymentStatus, ScenarioId } from '../types/order';
-import {
-  formatPositionCount,
-  formatRublesFromKopecks,
-  formatShippingEta,
-} from '../utils/format';
-import { DEFAULT_SCENARIO_ID } from '../data/scenarios';
+import type { AnalogDecision, OrderScenario } from '../types/order';
+import { isAnalogApprovalItem } from '../utils/orderCalculations';
+import { formatPositionCount, formatRublesFromKopecks } from '../utils/format';
+import { Icon } from './items/Icons';
 import styles from './InvoiceCard.module.css';
 
 interface InvoiceCardProps {
   scenario: OrderScenario;
-  onSelectScenario: (id: ScenarioId) => void;
-  onJumpToItem: (itemId: number) => void;
+  onOpenItem: (itemId: number) => void;
+  onOpenApprovalConfirm: () => void;
+  onReturnToWork: () => void;
+  onOpenShipping: () => void;
+  onAnalogDecision: (decision: AnalogDecision) => void;
 }
-
-const PAYMENT_STATUS_META: Record<
-  PaymentStatus,
-  { label: string; tone: 'neutral' | 'warning' | 'success' }
-> = {
-  not_issued: {
-    label: 'Счёт не выставлен',
-    tone: 'neutral',
-  },
-  unpaid: {
-    label: 'Не оплачен',
-    tone: 'warning',
-  },
-  paid: {
-    label: 'Оплачен',
-    tone: 'success',
-  },
-};
 
 export function InvoiceCard({
   scenario,
-  onSelectScenario,
-  onJumpToItem,
+  onOpenItem,
+  onOpenApprovalConfirm,
+  onReturnToWork,
+  onOpenShipping,
+  onAnalogDecision,
 }: InvoiceCardProps) {
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [isRevisionsOpen, setIsRevisionsOpen] = useState(false);
-  const revisionsPanelId = useId();
   const {
+    id,
+    eyebrow,
+    headline,
+    lead,
+    showPrices,
+    billStatusLabel,
     summary,
     invoice,
-    paymentStatus,
-    vatNote,
-    offerValidityNote,
+    pdfNote,
+    billSubline,
     revisions,
-    focusItemId,
   } = scenario;
-  const paymentMeta = PAYMENT_STATUS_META[paymentStatus];
 
-  const hasMatchedItems = summary.matchedCount > 0;
-  const hasUnresolvedItems =
-    summary.pendingCount > 0 || summary.needsApprovalCount > 0;
-  const isFinalWithUnavailable =
-    hasMatchedItems && !hasUnresolvedItems && summary.unavailableCount > 0;
-  const hasMultipleBatches = summary.shippingEtaGroups.length > 1;
-  const hasMultipleRevisions = revisions.length > 1;
+  const pdfHref = invoice.url ?? '#';
+  const pdfFilename = invoice.filename ?? 'invoice-demo.pdf';
+  const analogProposalItem =
+    id === 'analog_approval'
+      ? scenario.items.find(isAnalogApprovalItem) ?? null
+      : null;
 
-  // Автоматически раскрываем историю версий, когда появилась 2-я ревизия (после согласования или на 10/10)
-  useEffect(() => {
-    setIsRevisionsOpen(hasMultipleRevisions);
-  }, [hasMultipleRevisions, scenario.id]);
+  const isAnalogDecided =
+    id === 'analog_approval' && analogProposalItem === null;
 
-  const handleDownloadClick = () => {
-    if (!invoice.url) {
-      return;
-    }
-    setDownloadError(null);
+  const showRevisions =
+    scenario.kind === 'extra_demo' && revisions.length > 1;
 
-    void fetch(invoice.url, { method: 'HEAD' })
-      .then((response) => {
-        if (!response.ok) {
-          setDownloadError(
-            'Не удалось получить PDF-файл счёта. Попробуйте обновить страницу.',
-          );
-        }
-      })
-      .catch(() => {
-        // В локальном/ограниченном окружении не блокируем нативную ссылку download
-      });
-  };
+  const renderPdfLink = (variant: 'primary' | 'aux', label = 'Скачать счёт · PDF') => (
+    <a
+      className={variant === 'primary' ? styles.btn : styles.auxLink}
+      href={pdfHref}
+      download={pdfFilename}
+    >
+      <Icon name="download" className={styles.btnIcon} />
+      <span>{label}</span>
+    </a>
+  );
 
   return (
-    <aside className={styles.card} aria-labelledby="invoice-card-heading">
-      <div className={styles.headerRow}>
-        <div className={styles.headingGroup}>
-          <span className={styles.eyebrow}>Счёт и оплата</span>
-          <h2 id="invoice-card-heading" className={styles.invoiceTitle}>
-            {invoice.number ? (
-              <>
-                Счёт <span className="tabular-nums">№&nbsp;{invoice.number}</span>
-              </>
-            ) : invoice.availability === 'pending_reissue' ? (
-              'Требуется обновлённый счёт'
-            ) : (
-              'Счёт ещё не выставлен'
-            )}
-          </h2>
-        </div>
+    <section id="summary" aria-live="polite" className={styles.section}>
+      {eyebrow && <div className={styles.eyebrow}>{eyebrow}</div>}
 
-        <span
-          className={`${styles.paymentBadge} ${
-            paymentMeta.tone === 'success'
-              ? styles.paymentSuccess
-              : paymentMeta.tone === 'warning'
-                ? styles.paymentWarning
-                : styles.paymentNeutral
-          }`}
-        >
-          {paymentMeta.tone === 'success' ? (
-            <CheckCircle2 size={14} aria-hidden="true" />
-          ) : paymentMeta.tone === 'warning' ? (
-            <Clock3 size={14} aria-hidden="true" />
-          ) : (
-            <MinusCircle size={14} aria-hidden="true" />
-          )}
-          <span>Оплата: {paymentMeta.label}</span>
-        </span>
-      </div>
+      <h1 className={styles.h1}>{headline}</h1>
 
-      <div className={styles.amountBlock}>
-        {hasMatchedItems ? (
-          <>
-            <span className={styles.amountCaption}>
-              {hasUnresolvedItems
-                ? `Предварительно по ${summary.matchedCount} из ${summary.totalCount} позиций`
-                : isFinalWithUnavailable
-                  ? `Итого по ${summary.matchedCount} доступным позициям`
-                  : `По всем ${summary.totalCount} позициям`}
-            </span>
-            <p className={`${styles.amountValue} tabular-nums`}>
-              {formatRublesFromKopecks(summary.totalKopecks)}
-            </p>
-            <p className={styles.vatNote}>{vatNote}</p>
-            {offerValidityNote && (
-              <p className={styles.validityRow}>
-                <CalendarClock size={12} aria-hidden="true" />
-                <span>{offerValidityNote}</span>
-              </p>
-            )}
-
-            {hasUnresolvedItems && (
-              <div className={styles.preliminaryAlert} role="note">
-                <AlertCircle size={15} className={styles.alertIcon} aria-hidden="true" />
-                <div className={styles.alertBody}>
-                  <span>
-                    {summary.needsApprovalCount > 0
-                      ? `${formatPositionCount(summary.needsApprovalCount)} ждёт вашего согласования замены — итог обновится после решения.`
-                      : `${formatPositionCount(summary.pendingCount)} в подборе и не входит в счёт — итог изменится после подбора.`}
-                  </span>
-                  {focusItemId !== null && (
-                    <button
-                      type="button"
-                      className={`${styles.inlineJumpBtn} no-print`}
-                      onClick={() => onJumpToItem(focusItemId)}
-                    >
-                      <span>Показать позицию № {focusItemId}</span>
-                      <ArrowDown size={12} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {isFinalWithUnavailable && (
-              <div className={styles.finalNotice} role="note">
-                <Info size={14} className={styles.alertIcon} aria-hidden="true" />
-                <div className={styles.alertBody}>
-                  <span>
-                    {formatPositionCount(summary.unavailableCount)} отсутствует у
-                    поставщиков — сумма по 9 позициям окончательная.
-                  </span>
-                  {focusItemId !== null && (
-                    <button
-                      type="button"
-                      className={`${styles.inlineJumpBtnNeutral} no-print`}
-                      onClick={() => onJumpToItem(focusItemId)}
-                    >
-                      <span>Показать позицию № {focusItemId}</span>
-                      <ArrowDown size={12} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className={styles.unknownAmount}>
-            <p className={styles.unknownTitle}>Стоимость пока неизвестна</p>
-            <p className={styles.unknownSub}>
-              Сумма и PDF-счёт появятся после подбора товаров поставщиков.
-            </p>
-          </div>
-        )}
-      </div>
-
-      <div className={`${styles.actions} no-print`}>
-        {invoice.availability === 'available' && invoice.url && invoice.filename ? (
-          <>
-            <a
-              href={invoice.url}
-              download={invoice.filename}
-              className={styles.downloadButton}
-              onClick={handleDownloadClick}
-            >
-              <Download size={17} aria-hidden="true" />
-              <span>Скачать счёт · PDF</span>
-            </a>
-            <a
-              href={invoice.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={styles.previewLink}
-            >
-              <ExternalLink size={14} aria-hidden="true" />
-              <span>Открыть PDF в новой вкладке</span>
-            </a>
-            {downloadError && (
-              <p className={styles.errorText} role="alert">
-                {downloadError}
-              </p>
-            )}
-          </>
-        ) : invoice.availability === 'pending_reissue' ? (
-          <div className={styles.unavailableBox}>
-            <div className={styles.unavailableHead}>
-              <FileText size={16} aria-hidden="true" />
-              <span>PDF на 10 позиций ещё не сформирован</span>
-            </div>
-            <p className={styles.unavailableText}>{invoice.note}</p>
-            <button
-              type="button"
-              className={styles.returnToInvoiceButton}
-              onClick={() => onSelectScenario(DEFAULT_SCENARIO_ID)}
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              Вернуться к счёту DEMO-853933 (9 позиций)
-            </button>
-          </div>
-        ) : (
-          <div className={styles.unavailableBox}>
-            <div className={styles.unavailableHead}>
-              <FileText size={16} aria-hidden="true" />
-              <span>Скачивание счёта пока недоступно</span>
-            </div>
-            <p className={styles.unavailableText}>{invoice.note}</p>
-          </div>
-        )}
-      </div>
-
-      {summary.shippingEtaGroups.length > 0 && (
-        <div className={styles.shippingSummary}>
-          <div className={styles.shippingHeader}>
-            <Truck size={15} aria-hidden="true" />
-            <span>
-              {hasMultipleBatches
-                ? 'График отгрузки по партиям'
-                : 'Срок отгрузки подобранных позиций'}
-            </span>
-          </div>
-          <ul className={styles.shippingList}>
-            {summary.shippingEtaGroups.map((group, index) => (
-              <li key={group.eta} className={styles.shippingRow}>
-                <span className={styles.shippingCount}>
-                  {hasMultipleBatches ? `Партия ${index + 1} · ` : ''}
-                  {formatPositionCount(group.itemCount)}
-                </span>
-                <span className={styles.shippingEta}>
-                  {formatShippingEta(group.eta)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {hasMultipleBatches && (
-            <p className={styles.batchHint}>
-              Возможна отгрузка двумя партиями или целиком после готовности 2-й партии.
-            </p>
-          )}
-        </div>
-      )}
-
-      {revisions.length > 0 && (
-        <div className={styles.revisionsBlock}>
+      <p className={styles.lead}>
+        {lead.before}
+        {lead.linkText && lead.linkItemId !== undefined && (
           <button
             type="button"
-            className={`${styles.revisionsToggle} no-print`}
-            aria-expanded={isRevisionsOpen}
-            aria-controls={revisionsPanelId}
-            onClick={() => setIsRevisionsOpen((prev) => !prev)}
+            className={styles.inlineLink}
+            onClick={() => onOpenItem(lead.linkItemId!)}
           >
-            <span className={styles.revisionsToggleLeft}>
-              <Layers size={14} aria-hidden="true" />
-              <span>Версии предложения</span>
-              <span
-                className={`${styles.revisionsCount} ${
-                  hasMultipleRevisions ? styles.revisionsCountUpdated : ''
-                } tabular-nums`}
-              >
-                {revisions.length}
-              </span>
-            </span>
-            <ChevronDown
-              size={15}
-              className={`${styles.chevron} ${
-                isRevisionsOpen ? styles.chevronOpen : ''
-              }`}
-              aria-hidden="true"
-            />
+            {lead.linkText}
           </button>
+        )}
+        {lead.after ?? ''}
+      </p>
 
-          {isRevisionsOpen && (
-            <div id={revisionsPanelId} className={styles.revisionsTableWrap}>
-              <table className={styles.revisionsTable}>
-                <caption className="sr-only">История версий предложения</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Версия</th>
-                    <th scope="col">Позиции</th>
-                    <th scope="col" className={styles.revColRight}>
-                      Сумма
-                    </th>
-                    <th scope="col" className={styles.revColRight}>
-                      Статус
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {revisions.map((rev) => (
-                    <tr
-                      key={rev.version}
-                      className={
-                        rev.status === 'superseded'
-                          ? styles.revRowSuperseded
-                          : styles.revRowActive
-                      }
-                    >
-                      <td className="tabular-nums">
-                        <strong>№&nbsp;{rev.version}</strong>
-                        {rev.pdfUrl && rev.status === 'superseded' && (
-                          <a
-                            href={rev.pdfUrl}
-                            download={rev.pdfFilename ?? undefined}
-                            className={`${styles.revArchiveLink} no-print`}
-                          >
-                            PDF
-                          </a>
-                        )}
-                      </td>
-                      <td className="tabular-nums">
-                        {rev.matchedCount}/{rev.totalCount}
-                      </td>
-                      <td className={`${styles.revColRight} tabular-nums`}>
-                        <span>{formatRublesFromKopecks(rev.totalKopecks)}</span>
-                        {rev.deltaKopecks !== undefined && rev.deltaKopecks !== 0 && (
-                          <span className={styles.revDelta}>
-                            +{formatRublesFromKopecks(rev.deltaKopecks)}
-                          </span>
-                        )}
-                      </td>
-                      <td className={styles.revColRight}>
-                        <span
-                          className={`${styles.revStatusPill} ${
-                            rev.status === 'paid'
-                              ? styles.revStatusPaid
-                              : rev.status === 'superseded'
-                                ? styles.revStatusSuperseded
-                                : styles.revStatusActive
-                          }`}
-                        >
-                          {rev.statusLabel}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {!showPrices ? (
+        <div className={styles.empty}>Счёт появится на этапе согласования.</div>
+      ) : (
+        <>
+          <div className={styles.bill}>
+            <div className={styles.summary}>
+              <div className={styles.sumLabel}>{billStatusLabel}</div>
+              <div className={styles.total}>
+                {formatRublesFromKopecks(summary.totalKopecks)}
+              </div>
+            </div>
 
-              <ul className={styles.revNotesList}>
-                {revisions.map((rev) => (
-                  <li key={rev.version}>
-                    <strong>№&nbsp;{rev.version}:</strong> {rev.changeNote}
-                  </li>
-                ))}
-              </ul>
+            <div className={`${styles.actions} no-print`}>
+              {id === 'approval' && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    onClick={onOpenApprovalConfirm}
+                  >
+                    Согласовать {formatPositionCount(summary.matchedCount)}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.auxBtn}
+                    onClick={onReturnToWork}
+                  >
+                    Вернуть в работу
+                  </button>
+                </>
+              )}
+
+              {(id === 'payment' ||
+                id === 'item_unavailable' ||
+                (id === 'analog_approval' &&
+                  invoice.availability === 'available')) && (
+                <>
+                  {renderPdfLink('primary')}
+                  {pdfNote && <span className={styles.note}>{pdfNote}</span>}
+                </>
+              )}
+
+              {(id === 'paid' || id === 'delivery') && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    onClick={onOpenShipping}
+                  >
+                    {id === 'paid' ? 'Сроки отгрузки' : 'Состав доставки'}
+                  </button>
+                  {renderPdfLink('aux')}
+                </>
+              )}
+
+              {id === 'delivered' && (
+                <>
+                  {renderPdfLink('primary')}
+                  {pdfNote && <span className={styles.note}>{pdfNote}</span>}
+                </>
+              )}
+
+              {invoice.availability === 'pending_reissue' && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    onClick={onOpenShipping}
+                  >
+                    Сроки отгрузки
+                  </button>
+                  <span className={styles.note}>Новый счёт формируется</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {id === 'approval' && invoice.availability === 'available' && (
+            <div className={`${styles.approvalDoc} no-print`}>
+              {renderPdfLink('aux')}
+              {pdfNote && <span className={styles.note}>{pdfNote}</span>}
             </div>
           )}
-        </div>
-      )}
 
-      <footer className={styles.footnote}>
-        <Info size={14} className={styles.footnoteIcon} aria-hidden="true" />
-        <div className={styles.footnoteText}>
-          {invoice.secondaryNote && <p>{invoice.secondaryNote}</p>}
-          <p className={styles.trainingDisclaimer}>
-            Учебный счёт. Не предназначен для реальных платежей.
-          </p>
-        </div>
-      </footer>
-    </aside>
+          {billSubline && <p className={styles.subline}>{billSubline}</p>}
+
+          {/* Контекстный блок доп. сценария V1: согласование аналога по позиции № 10 */}
+          {analogProposalItem && (
+            <div className={`${styles.analogCard} no-print`}>
+              <div className={styles.analogTop}>
+                <strong>Аналог по позиции № 10 · +6 480 ₽</strong>
+                <span className={styles.analogMeta}>
+                  {analogProposalItem.supplierName} ({analogProposalItem.supplierSku})
+                </span>
+              </div>
+              <dl className={styles.diffList}>
+                {analogProposalItem.analogDiffs.map((diff) => (
+                  <div key={diff.label} className={styles.diffRow}>
+                    <dt>{diff.label}</dt>
+                    <dd>
+                      <span>Запрос: {diff.requested}</span>
+                      <strong>Предлагаем: {diff.offered}</strong>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <div className={styles.analogButtons}>
+                <button
+                  type="button"
+                  className={styles.btn}
+                  onClick={() => onAnalogDecision('approved')}
+                >
+                  Согласовать замену
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => onAnalogDecision('rejected')}
+                >
+                  Отклонить
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isAnalogDecided && (
+            <div className={`${styles.analogResetRow} no-print`}>
+              <button
+                type="button"
+                className={styles.auxBtnInline}
+                onClick={() => onAnalogDecision('pending')}
+              >
+                Изменить решение
+              </button>
+            </div>
+          )}
+
+          {/* Контекстный блок доп. сценариев V1: история версий предложения и архивный PDF */}
+          {showRevisions && (
+            <div className={styles.revisionsBox}>
+              <div className={styles.revisionsHeading}>Версии предложения</div>
+              <div className={styles.revisionsList}>
+                {revisions.map((rev) => (
+                  <div key={rev.version} className={styles.revisionRow}>
+                    <div className={styles.revisionMain}>
+                      <span className={styles.revisionVersion}>
+                        № {rev.version}
+                      </span>
+                      <span className={styles.revisionCount}>
+                        {rev.matchedCount}/{rev.totalCount}
+                      </span>
+                      <strong className={styles.revisionSum}>
+                        {formatRublesFromKopecks(rev.totalKopecks)}
+                      </strong>
+                      {rev.deltaKopecks !== undefined && rev.deltaKopecks > 0 && (
+                        <span className={styles.revisionDelta}>
+                          +{formatRublesFromKopecks(rev.deltaKopecks)}
+                        </span>
+                      )}
+                      <span
+                        className={`${styles.revisionStatus} ${
+                          rev.status === 'active'
+                            ? styles.revisionActive
+                            : styles.revisionSuperseded
+                        }`}
+                      >
+                        {rev.statusLabel}
+                      </span>
+                    </div>
+                    <div className={styles.revisionSub}>
+                      <span>{rev.changeNote}</span>
+                      {rev.status === 'superseded' && rev.pdfUrl && (
+                        <a
+                          href={rev.pdfUrl}
+                          download={rev.pdfFilename ?? 'invoice-demo.pdf'}
+                          className={`${styles.archiveLink} no-print`}
+                        >
+                          <Icon name="download" className={styles.archiveIcon} />
+                          <span>
+                            Архивный PDF {rev.invoiceNumber ?? 'DEMO-853933'}
+                          </span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }

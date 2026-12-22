@@ -1,5 +1,6 @@
 import type { HistoryEvent, ItemComment, ScenarioId } from '../types/order';
 import { SCENARIO_ORDER } from '../data/scenarios';
+import { LEGACY_SCENARIO_MAP } from './urlScenario';
 import { formatCommentTimestamp } from './format';
 
 export const COMMENTS_STORAGE_KEY = 'plazma-order-853933-comments-v1';
@@ -9,6 +10,16 @@ export type CommentsByScenario = Partial<
 >;
 
 const VALID_SCENARIOS = new Set<string>(SCENARIO_ORDER);
+
+function normalizeScenarioKey(key: string): ScenarioId | null {
+  if (VALID_SCENARIOS.has(key)) {
+    return key as ScenarioId;
+  }
+  if (key in LEGACY_SCENARIO_MAP) {
+    return LEGACY_SCENARIO_MAP[key as keyof typeof LEGACY_SCENARIO_MAP];
+  }
+  return null;
+}
 
 function isValidItemComment(value: unknown): value is ItemComment {
   if (typeof value !== 'object' || value === null) {
@@ -79,16 +90,18 @@ export function loadCommentsFromStorage(
     }
 
     const sanitized: CommentsByScenario = {};
-    for (const [scenarioKey, itemsMap] of Object.entries(parsed)) {
+    for (const [rawKey, itemsMap] of Object.entries(parsed)) {
+      const scenarioKey = normalizeScenarioKey(rawKey);
       if (
-        !VALID_SCENARIOS.has(scenarioKey) ||
+        !scenarioKey ||
         typeof itemsMap !== 'object' ||
         itemsMap === null
       ) {
         continue;
       }
 
-      const validItemsMap: Record<number, ItemComment[]> = {};
+      const validItemsMap: Record<number, ItemComment[]> =
+        sanitized[scenarioKey] ? { ...sanitized[scenarioKey] } : {};
       for (const [itemIdKey, list] of Object.entries(itemsMap)) {
         const numericId = Number(itemIdKey);
         if (!Number.isInteger(numericId) || !Array.isArray(list)) {
@@ -101,7 +114,7 @@ export function loadCommentsFromStorage(
       }
 
       if (Object.keys(validItemsMap).length > 0) {
-        sanitized[scenarioKey as ScenarioId] = validItemsMap;
+        sanitized[scenarioKey] = validItemsMap;
       }
     }
 
@@ -145,6 +158,7 @@ export function mergeChronologicalHistory(
   scenarioComments: Record<number, ItemComment[]> | undefined,
   decisionEvent: TimedHistoryEvent | null,
   now: Date = new Date(),
+  visibleItemIds?: ReadonlySet<number>,
 ): HistoryEvent[] {
   const startOfToday = new Date(
     now.getFullYear(),
@@ -158,6 +172,9 @@ export function mergeChronologicalHistory(
   if (scenarioComments) {
     for (const commentList of Object.values(scenarioComments)) {
       for (const comment of commentList) {
+        if (visibleItemIds && !visibleItemIds.has(comment.itemId)) {
+          continue;
+        }
         const entry: TimedHistoryEvent = {
           createdAt: comment.createdAt,
           event: {
