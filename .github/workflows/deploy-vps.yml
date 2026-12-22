@@ -115,7 +115,11 @@ jobs:
             ./ "$VPS_USER@$VPS_HOST:$VPS_DEPLOY_PATH/"
 
           ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" \
-            "cd '$VPS_DEPLOY_PATH' && DOMAIN='$DOMAIN' docker compose -f docker-compose.prod.yml up -d --build --remove-orphans && docker compose -f docker-compose.prod.yml ps"
+            "cd '$VPS_DEPLOY_PATH' && \
+            DOMAIN='$DOMAIN' docker compose --ansi never -f docker-compose.prod.yml pull --quiet caddy && \
+            DOMAIN='$DOMAIN' BUILDKIT_PROGRESS=plain docker compose --ansi never -f docker-compose.prod.yml build --quiet --pull && \
+            DOMAIN='$DOMAIN' docker compose --ansi never -f docker-compose.prod.yml up -d --remove-orphans --quiet-pull && \
+            docker compose -f docker-compose.prod.yml ps"
 
       - name: Smoke-check live HTTPS demo and PDF download
         env:

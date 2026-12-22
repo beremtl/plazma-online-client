@@ -102,7 +102,7 @@ npm run preview
 
 ### Запуск в Docker
 
-В корне проекта подготовлены многоступенчатый `Dockerfile` (сборка в `node:22-alpine` → раздача статики через `nginx:1.27-alpine`), `nginx.conf` и `docker-compose.yml`:
+В корне проекта подготовлены многоступенчатый `Dockerfile` (сборка в `node:22-alpine` → раздача статики через `nginx:1.31.11-alpine-slim`), `nginx.conf` и `docker-compose.yml`:
 
 ```bash
 # Поднять контейнер через Docker Compose (по умолчанию http://localhost:4173)
