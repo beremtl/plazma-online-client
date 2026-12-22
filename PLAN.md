@@ -8,7 +8,7 @@
 - [x] `materials/order.json` как единственный источник данных (с валидацией через Zod); ИНН (`0000000000`) и КПП (`000000000`) хранятся строками.
 - [x] `materials/invoice-demo.pdf` в `public/materials/invoice-demo.pdf`, разрешение URL с учётом `import.meta.env.BASE_URL`.
 - [x] Строгие TypeScript-типы для всех состояний товарных строк (`matched`, `pending`, `needs_approval`, `unavailable`), расчёты в целых копейках, форматирование `Intl.NumberFormat('ru-RU')` с правильными падежами.
-- [x] Git, `.gitignore`, GitHub Actions workflow (`deploy-pages.yml`) и многоступенчатый `Dockerfile` + `docker-compose.yml` (Nginx).
+- [x] Git, `.gitignore`, CI/CD workflow для VPS (`.github/workflows/deploy-vps.yml`), многоступенчатый `Dockerfile`, `docker-compose.yml` (локально) и `docker-compose.prod.yml` + `Caddyfile` (VPS с автоматическим HTTPS).
 
 ## 2. Сценарий, первый экран и мобильная иерархия
 
@@ -44,5 +44,6 @@
 
 ## 6. Финальная публикация
 
-- [x] Актуализированный `README.md` (стек, статусы, команды запуска/тестов, Docker, GitHub Pages, архитектура бэкенда, ограничения и AI).
-- [ ] Подключить публичный репозиторий GitHub, выполнить `git push -u origin main`, включить GitHub Pages (`Source: GitHub Actions`) и проверить открытую HTTPS-ссылку.
+- [x] Актуализированный `README.md` (стек, статусы, команды запуска/тестов, Docker, деплой на VPS через GitHub Actions + Caddy HTTPS, архитектура бэкенда, ограничения и AI).
+- [x] Отправить код в `github.com/beremtl/plazma-online-client` (`main`).
+- [ ] Добавить GitHub Secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) и проверить живой HTTPS-адрес `https://186.246.28.64.sslip.io/` без авторизации.

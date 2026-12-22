@@ -1,6 +1,6 @@
 # Кабинет покупателя — Заявка № 853933 (Плазма Онлайн)
 
-- **Публичное демо (GitHub Pages):** https://beremtl.github.io/plazma-online-client/
+- **Публичное демо (HTTPS):** https://186.246.28.64.sslip.io/
 - **Репозиторий GitHub:** https://github.com/beremtl/plazma-online-client
 
 Адаптивный фронтенд-прототип страницы заявки покупателя для торговой компании. Клиент видит текущий этап обработки заявки, сопоставление своих позиций с предложениями поставщиков, предварительную сумму, независимый статус оплаты, сроки отгрузки и может скачать PDF-счёт.
@@ -121,29 +121,40 @@ docker run -d --name plazma-buyer-cabinet -p 4173:80 plazma-buyer-cabinet
 
 ---
 
-## Воспроизводимые шаги публикации (GitHub Pages)
+## Воспроизводимые шаги публикации (VPS · Docker + Caddy HTTPS + GitHub Actions)
 
-Проект настроен на автоматический деплой через GitHub Actions (`.github/workflows/deploy-pages.yml`):
+Приложение разворачивается на собственном VPS (`186.246.28.64`, домен `186.246.28.64.sslip.io`) в Docker-контейнере с Nginx за reverse proxy **Caddy 2**, который автоматически выпускает и продлевает TLS-сертификат Let's Encrypt и перенаправляет HTTP (`80`) на HTTPS (`443`).
 
-1. Создайте публичный репозиторий на GitHub и отправьте код в ветку `main`:
-   ```bash
-   git init
-   git branch -M main
-   git add .
-   git commit -m "Initial buyer cabinet prototype"
-   git remote add origin https://github.com/<username>/<repo-name>.git
-   git push -u origin main
-   ```
-2. В настройках репозитория откройте **Settings → Pages → Build and deployment → Source** и выберите **GitHub Actions**.
-3. Workflow `Deploy to GitHub Pages` автоматически:
-   - установит зависимости (`npm ci`),
-   - выполнит `npm run typecheck && npm test`,
-   - соберёт `dist/` с переменным базовым путём `VITE_BASE_PATH="/<repo-name>/"` (чтобы ассеты и PDF-счёт открывались в подпапке без 404),
-   - запустит браузерные E2E-тесты Playwright (`npm run test:e2e`) против собранного `dist/`,
-   - опубликует `dist/` по прямой HTTPS-ссылке `https://<username>.github.io/<repo-name>/`.
-4. Каждый последующий `git push` в `main` автоматически пересобирает и обновляет демо.
+### Вариант 1. Автоматический деплой через GitHub Actions (`.github/workflows/deploy-vps.yml`)
 
-> Альтернативно каталог `dist/` после `npm run build` (с дефолтным относительным `base: './'`) можно напрямую развернуть на Vercel, Netlify или Cloudflare Pages без дополнительной настройки.
+1. На VPS должны быть установлены Docker + Docker Compose plugin и открыты порты `80` и `443` (и SSH-доступ).
+2. В настройках репозитория GitHub откройте **Settings → Secrets and variables → Actions** и добавьте секреты:
+   - `VPS_HOST` — IP или хост сервера (`186.246.28.64`);
+   - `VPS_USER` — пользователь SSH (с правом запуска `docker`);
+   - `VPS_SSH_KEY` — приватный SSH-ключ для подключения к VPS;
+   - *(опционально)* `VPS_PORT` (по умолчанию `22`) и `VPS_DEPLOY_PATH` (по умолчанию `/opt/plazma-online-client`).
+3. При каждом `git push` в ветку `main` (или ручном запуске `workflow_dispatch`) workflow автоматически:
+   - устанавливает зависимости (`npm ci`),
+   - запускает `npm run typecheck`, модульные тесты `npm test`, сборку `npm run build` и браузерные E2E-тесты Playwright (`npm run test:e2e`),
+   - синхронизирует файлы на VPS по SSH (`rsync`),
+   - собирает и перезапускает стек `docker compose -f docker-compose.prod.yml up -d --build --remove-orphans`,
+   - проверяет доступность `https://186.246.28.64.sslip.io/` и PDF-счёта `https://186.246.28.64.sslip.io/materials/invoice-demo.pdf`.
+
+### Вариант 2. Ручной воспроизводимый запуск на VPS
+
+```bash
+git clone https://github.com/beremtl/plazma-online-client.git /opt/plazma-online-client
+cd /opt/plazma-online-client
+
+# Сборка статики в Docker и запуск Nginx + Caddy с автоматическим HTTPS
+DOMAIN=186.246.28.64.sslip.io docker compose -f docker-compose.prod.yml up -d --build
+
+# Проверка статуса контейнеров и логов выпуска TLS-сертификата
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs caddy --tail=50
+```
+
+После запуска демо открывается без авторизации по прямой ссылке **https://186.246.28.64.sslip.io/**.
 
 ---
 
