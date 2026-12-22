@@ -121,24 +121,23 @@ docker run -d --name plazma-buyer-cabinet -p 4173:80 plazma-buyer-cabinet
 
 ---
 
-## Воспроизводимые шаги публикации (VPS · Docker + Caddy HTTPS + GitHub Actions)
+## Воспроизводимые шаги публикации (VPS · Docker + общий Caddy HTTPS + GitHub Actions)
 
-Приложение разворачивается на собственном VPS (`186.246.28.64`, домен `186.246.28.64.sslip.io`) в Docker-контейнере с Nginx за reverse proxy **Caddy 2**, который автоматически выпускает и продлевает TLS-сертификат Let's Encrypt и перенаправляет HTTP (`80`) на HTTPS (`443`).
+Приложение разворачивается на VPS (`186.246.28.64`, домен `186.246.28.64.sslip.io`) в Docker-контейнере `plazma-buyer-cabinet` (Nginx `1.31.11-alpine-slim`) на `127.0.0.1:4173` за общим reverse proxy **Caddy** на сервере, который терминирует HTTPS (Let's Encrypt) и проксирует трафик в контейнер.
 
 ### Вариант 1. Автоматический деплой через GitHub Actions (`.github/workflows/deploy-vps.yml`)
 
-1. На VPS должны быть установлены Docker + Docker Compose plugin и открыты порты `80` и `443` (и SSH-доступ).
-2. В настройках репозитория GitHub откройте **Settings → Secrets and variables → Actions** и добавьте секреты:
+1. В настройках репозитория GitHub (**Settings → Secrets and variables → Actions**) добавьте секреты:
    - `VPS_HOST` — IP или хост сервера (`186.246.28.64`);
    - `VPS_USER` — пользователь SSH (с правом запуска `docker`);
    - `VPS_SSH_KEY` — приватный SSH-ключ для подключения к VPS;
-   - *(опционально)* `VPS_PORT` (по умолчанию `22`) и `VPS_DEPLOY_PATH` (по умолчанию `/opt/plazma-online-client`).
-3. При каждом `git push` в ветку `main` (или ручном запуске `workflow_dispatch`) workflow автоматически:
-   - устанавливает зависимости (`npm ci`),
-   - запускает `npm run typecheck`, модульные тесты `npm test`, сборку `npm run build` и браузерные E2E-тесты Playwright (`npm run test:e2e`),
-   - синхронизирует файлы на VPS по SSH (`rsync`),
-   - собирает и перезапускает стек `docker compose -f docker-compose.prod.yml up -d --build --remove-orphans`,
-   - проверяет доступность `https://186.246.28.64.sslip.io/` и PDF-счёта `https://186.246.28.64.sslip.io/materials/invoice-demo.pdf`.
+   - *(опционально)* `VPS_PORT` (по умолчанию `22`), `VPS_DEPLOY_PATH` (по умолчанию `/opt/plazma-online-client`), переменные `APP_PORT` (`4173`) и `BIND_HOST` (`127.0.0.1`).
+2. Добавьте блок из файла `Caddyfile` в основной конфиг Caddy на сервере и перезагрузите Caddy (для выпуска TLS-сертификата на `186.246.28.64.sslip.io`).
+3. При каждом `git push` в ветку `main` workflow автоматически:
+   - прогоняет `typecheck`, `vitest`, сборку `dist/` и `playwright` E2E-тесты,
+   - синхронизирует проект на VPS по SSH (`rsync`),
+   - пересобирает и перезапускает `docker compose -f docker-compose.prod.yml up -d --remove-orphans`,
+   - проверяет локальный отклик `127.0.0.1:4173` и публичный HTTPS `https://186.246.28.64.sslip.io/` + `/materials/invoice-demo.pdf`.
 
 ### Вариант 2. Ручной воспроизводимый запуск на VPS
 
@@ -146,15 +145,14 @@ docker run -d --name plazma-buyer-cabinet -p 4173:80 plazma-buyer-cabinet
 git clone https://github.com/beremtl/plazma-online-client.git /opt/plazma-online-client
 cd /opt/plazma-online-client
 
-# Сборка статики в Docker и запуск Nginx + Caddy с автоматическим HTTPS
-DOMAIN=186.246.28.64.sslip.io docker compose -f docker-compose.prod.yml up -d --build
-
-# Проверка статуса контейнеров и логов выпуска TLS-сертификата
+# Сборка статики в Docker и запуск Nginx на 127.0.0.1:4173
+docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml ps
-docker compose -f docker-compose.prod.yml logs caddy --tail=50
 ```
 
-После запуска демо открывается без авторизации по прямой ссылке **https://186.246.28.64.sslip.io/**.
+Затем добавьте в основной Caddy сервера блок из `Caddyfile` (`reverse_proxy 127.0.0.1:4173` для `186.246.28.64.sslip.io`) и выполните reload Caddy.
+
+После настройки демо открывается без авторизации по прямой ссылке **https://186.246.28.64.sslip.io/**.
 
 ---
 

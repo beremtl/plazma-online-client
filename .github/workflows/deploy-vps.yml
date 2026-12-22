@@ -57,7 +57,7 @@ jobs:
         run: npm run test:e2e
 
   deploy:
-    name: Deploy Docker + HTTPS (Caddy) to VPS
+    name: Deploy Docker container to VPS
     runs-on: ubuntu-latest
     needs: verify
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
@@ -93,13 +93,14 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
 
-      - name: Sync project files and deploy Docker stack on VPS
+      - name: Sync project files and deploy Docker container on VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH || '/opt/plazma-online-client' }}
-          DOMAIN: ${{ vars.DOMAIN || '186.246.28.64.sslip.io' }}
+          APP_PORT: ${{ vars.APP_PORT || '4173' }}
+          BIND_HOST: ${{ vars.BIND_HOST || '127.0.0.1' }}
         run: |
           SSH_OPTS="-i ~/.ssh/deploy_key -p $VPS_PORT -o StrictHostKeyChecking=yes"
 
@@ -116,21 +117,19 @@ jobs:
 
           ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" \
             "cd '$VPS_DEPLOY_PATH' && \
-            DOMAIN='$DOMAIN' docker compose --ansi never -f docker-compose.prod.yml pull --quiet caddy && \
-            DOMAIN='$DOMAIN' BUILDKIT_PROGRESS=plain docker compose --ansi never -f docker-compose.prod.yml build --quiet --pull && \
-            DOMAIN='$DOMAIN' docker compose --ansi never -f docker-compose.prod.yml up -d --remove-orphans --quiet-pull && \
-            docker compose -f docker-compose.prod.yml ps"
+            BIND_HOST='$BIND_HOST' APP_PORT='$APP_PORT' BUILDKIT_PROGRESS=plain docker compose --ansi never -f docker-compose.prod.yml build --quiet --pull && \
+            BIND_HOST='$BIND_HOST' APP_PORT='$APP_PORT' docker compose --ansi never -f docker-compose.prod.yml up -d --remove-orphans --quiet-pull && \
+            docker compose -f docker-compose.prod.yml ps && \
+            curl -fsS -I http://127.0.0.1:${APP_PORT}/ >/dev/null && \
+            curl -fsS -I http://127.0.0.1:${APP_PORT}/materials/invoice-demo.pdf >/dev/null && \
+            echo 'Container verified on 127.0.0.1:'${APP_PORT}"
 
       - name: Smoke-check live HTTPS demo and PDF download
         env:
           DOMAIN: ${{ vars.DOMAIN || '186.246.28.64.sslip.io' }}
         run: |
-          for i in 1 2 3 4 5 6; do
-            if curl -fsS -I "https://$DOMAIN/" && curl -fsS -I "https://$DOMAIN/materials/invoice-demo.pdf"; then
-              echo "HTTPS demo and PDF verified at https://$DOMAIN/"
-              exit 0
-            fi
-            echo "Waiting for TLS certificate and container readiness (attempt $i/6)..."
-            sleep 5
-          done
-          echo "::warning::Smoke check did not get HTTP 200 within 30s; verify DNS/ports 80+443 and Caddy logs on VPS."
+          if curl -fsS -I "https://$DOMAIN/" && curl -fsS -I "https://$DOMAIN/materials/invoice-demo.pdf"; then
+            echo "HTTPS demo and PDF verified at https://$DOMAIN/"
+          else
+            echo "::warning::Container is running on VPS 127.0.0.1:4173, but https://$DOMAIN/ is not routed yet. Add the reverse_proxy block from Caddyfile to the host Caddy and reload it."
+          fi

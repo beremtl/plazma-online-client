@@ -6,28 +6,6 @@ services:
       args:
         VITE_BASE_PATH: /
     container_name: plazma-buyer-cabinet
-    expose:
-      - "80"
-    restart: unless-stopped
-
-  caddy:
-    image: caddy:2-alpine
-    container_name: plazma-caddy
-    depends_on:
-      buyer-cabinet:
-        condition: service_healthy
-    environment:
-      DOMAIN: ${DOMAIN:-186.246.28.64.sslip.io}
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - "${BIND_HOST:-127.0.0.1}:${APP_PORT:-4173}:80"
     restart: unless-stopped
-
-volumes:
-  caddy_data:
-  caddy_config:

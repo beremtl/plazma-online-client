@@ -1,3 +1,8 @@
+# Фрагмент конфигурации для существующего Caddy на хосте VPS.
+# Добавьте этот блок в основной Caddyfile сервера и выполните reload Caddy.
+# Если существующий Caddy работает в Docker-сети, подключите контейнер
+# plazma-buyer-cabinet к его сети и укажите: reverse_proxy plazma-buyer-cabinet:80
+
 {$DOMAIN:186.246.28.64.sslip.io} {
 	encode zstd gzip
 
@@ -7,5 +12,5 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
-	reverse_proxy buyer-cabinet:80
+	reverse_proxy 127.0.0.1:4173
 }
